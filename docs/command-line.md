@@ -4,6 +4,8 @@
 another program, for a **Test in Track** button. It plays the course in the same browser as Track's window, with the
 same code, so both give the same report for the same package, scenario and profile. Only the times differ.
 
+It works on Windows only for now.
+
 ```
 openstage-track-cli course.zip --report report.html
 openstage-track-cli course.zip --report report.html --report report.json --scenario quiz.json --profile strict
