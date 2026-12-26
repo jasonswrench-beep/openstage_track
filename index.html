@@ -69,9 +69,33 @@
       <div class="splitter" id="split-log" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Call log pane height" aria-controls="pane-log"></div>
 
       <section class="pane" id="pane-log" aria-labelledby="log-heading">
-        <h2 id="log-heading">Call log</h2>
+        <div class="pane-head">
+          <h2 id="log-heading">Call log</h2>
+          <div id="log-views" role="group" aria-label="What to show" hidden>
+            <button type="button" id="show-calls" aria-pressed="true">Calls</button>
+            <button type="button" id="show-statements" aria-pressed="false">Statements</button>
+          </div>
+        </div>
         <div class="pane-body" id="log" tabindex="0" role="group" aria-labelledby="log-heading">
           <p class="empty">No calls yet. Every call the course makes will be listed here in order.</p>
+        </div>
+        <div id="statements-view" hidden>
+          <div class="filters" role="group" aria-label="Statements to show">
+            <label for="filter-verb">Verb</label>
+            <select id="filter-verb"><option value="">All</option></select>
+            <label for="filter-actor">Actor</label>
+            <select id="filter-actor"><option value="">All</option></select>
+            <label for="filter-from">From (UTC)</label>
+            <input type="datetime-local" id="filter-from" step="1" />
+            <label for="filter-to">To (UTC)</label>
+            <input type="datetime-local" id="filter-to" step="1" />
+            <button type="button" id="clear-filters">Clear filters</button>
+            <button type="button" id="export-statements" disabled aria-describedby="statement-count">Export JSON</button>
+            <p id="statement-count">0 statements</p>
+          </div>
+          <div class="pane-body" id="statements" tabindex="0" role="group" aria-labelledby="log-heading">
+            <p class="empty">No statements yet. Each one that the course sends will be checked and listed here.</p>
+          </div>
         </div>
       </section>
     </main>

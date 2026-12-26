@@ -43,9 +43,21 @@ export interface LaunchItem {
   title: string | null;
 }
 
+/** A statement that reached the record store of a cmi5 or xAPI course. */
+export interface StatementEntry {
+  index: number;
+  /** When it arrived. */
+  received: string;
+  source: "course" | "track";
+  /** Whether the store kept it. */
+  accepted: boolean;
+  problems: readonly Warning[];
+  statement: unknown;
+}
+
 export interface OpenedPackage {
   name: string;
-  report: { findings: Finding[]; default_organization: string | null; items: LaunchItem[] };
+  report: { standard: string | null; findings: Finding[]; default_organization: string | null; items: LaunchItem[] };
   /** Why nothing in the package can be played, if that is so. */
   cannotPlay: string | null;
 }

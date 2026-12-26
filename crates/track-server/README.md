@@ -1,13 +1,15 @@
 # track-server
 
-Plays an unpacked SCORM 1.2 package as an LMS would and records every call the
+Plays an unpacked SCORM 1.2, cmi5 or xAPI package as an LMS would and records every call the
 course makes. It has no Tauri dependency, so the app window, the command-line
 runner and the tests can all use it.
 
 - `src/` holds the local server, the call log, and what is saved between launches.
 - `assets/player.js` is built from [`packages/scorm12`](../../packages/scorm12), which
   holds the API the course talks to. After changing that package, run
-  `npm run build` there and commit the result.
+  `npm run build` there and commit the result. `assets/activity.js`, for cmi5 and
+  xAPI, comes from `npm run build:activity`.
+- `src/lrs/` is the record store that cmi5 and xAPI courses talk to.
 
 ## Using it
 
@@ -38,6 +40,25 @@ To try a package without the window:
 cargo run --example play -- path/to/unpacked/package index.html
 ```
 
+## cmi5 and xAPI
+
+```rust
+course_view.navigate(server.launch_activity(&course, 0, false)?);
+server.statements_from(next_index); // accepted and refused statements
+```
+
+`launch_activity` gives the course the address of the record store and the rest of the launch
+parameters. Every request to the store is a line in the same call log, and the learner data holds
+the registration, results and saved documents.
+
+- **Data.** Everything is in memory and goes when the `TrackServer` is dropped. The store sends
+  nothing to any other server.
+- **Token.** Each launch has its own. A cmi5 course gets it once from the fetch address. It stops
+  working when the launch ends.
+- **What the LMS does.** For cmi5, Track saves `LMS.LaunchData` and the learner's preferences, and
+  writes `launched`, `abandoned` and `satisfied`. A launch without `terminated` is abandoned.
+- **Starting over.** A registration covers the whole course, so a new one starts all of it over.
+
 ## Who can connect
 
 The server listens on 127.0.0.1 only, on a port the system picks, so other
@@ -60,6 +81,38 @@ Log entries carry `warnings`, each with a stable `code`:
 | `calls-missing` | Some calls made while the page closed never arrived. |
 | `call-after-close` | A call arrived after its launch had ended. |
 
+These come from cmi5 and xAPI courses. A statement that breaks a rule is refused, as cmi5 lets an
+LMS do, except where the table says "warning".
+
+| Code | Meaning |
+| --- | --- |
+| `token-not-fetched`, `token-fetched-twice`, `fetch-not-post` | The course must fetch its token once, with POST. |
+| `authorization-wrong` | The Authorization header is missing or isn't `Basic` and the launch's token. |
+| `version-header-missing`, `version-unsupported` | `X-Experience-API-Version` must be 1.0 or 1.0.x. |
+| `request-invalid` | xAPI has no such request, or a parameter or the body is wrong. |
+| `request-after-close` | A request arrived after its launch had ended. |
+| `statement-invalid` | The statement breaks xAPI's rules for its structure. |
+| `statement-conflict` | Another statement has the same id. |
+| `refused-with-batch` | Nothing is wrong with this statement, but it was sent together with one that was refused. Only in the statement list. |
+| `document-conflict` | A saved document has changed since the course read it, or was not read first. |
+| `precondition-missing` (warning) | A profile was written without `If-Match` or `If-None-Match`. |
+| `statements-missing` | An xAPI course closed without a statement that could be stored. |
+| `launch-data-not-read`, `preferences-not-read` | A cmi5 course must read both. |
+| `launch-data-mismatch` (warning), `launch-data-changed` | `LMS.LaunchData` was asked for with the wrong activity, agent or registration, or the course tried to write it. |
+| `initialized-missing`, `initialized-not-first` | `initialized` must come, and come first. |
+| `terminated-missing`, `statement-after-terminated` | `terminated` must come, and come last. |
+| `timestamp-missing`, `timestamp-not-utc`, `timestamp-out-of-order` | Each statement needs a time in UTC, between `initialized` and `terminated`. |
+| `statement-id-missing`, `actor-wrong`, `registration-wrong`, `object-wrong` | These must be there and match the launch address. |
+| `session-id-wrong`, `context-template-missing` | The context must start from `contextTemplate`. |
+| `category-missing` (warning, but refused for `initialized`), `moveon-category-wrong` | The categories that make a statement count are missing or misplaced. |
+| `verb-not-allowed` | The verb is only for the LMS, or isn't one that cmi5 defines. |
+| `verb-repeated`, `passed-and-failed`, `failed-after-passed` | A verb came where cmi5 no longer allows it. |
+| `launch-mode-ignored` | A result was sent in browse or review mode. |
+| `success-wrong`, `completion-wrong`, `duration-missing` | `result` doesn't fit the verb. |
+| `score-not-allowed`, `score-range-missing`, `score-out-of-range` | The score is misplaced, incomplete or below 0. |
+| `score-against-mastery`, `mastery-score-missing` | `passed` or `failed` contradicts the mastery score, or doesn't repeat it. |
+| `progress-invalid`, `progress-after-completed` (warning) | The progress is not from 0 to 100, or comes too late. |
+
 ## Choices where the standard is open
 
 - An unknown `cmi` element gives error 201. A name outside `cmi` gives 401.
@@ -72,3 +125,10 @@ Log entries carry `warnings`, each with a stable `code`:
 - The course view keeps the browser's own rules for closing pages. Chrome no longer
   sends pages the `unload` event, so a course that calls `LMSFinish` only from there
   gets `finish-missing`, as it would lose data in a real LMS.
+
+For cmi5 and xAPI:
+
+- The store sends 100 statements at a time, so courses get to follow `more`.
+- `waived` is never written, because Track has no way to excuse a learner from a lesson.
+- A lesson at an address outside the package can't be played.
+- JSON that repeats a property is not reported. The last value counts.

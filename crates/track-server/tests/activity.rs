@@ -172,7 +172,7 @@ impl Bench {
     }
 
     /// Verbs of the statements that Track itself wrote, with their objects.
-    fn from_track(&self) -> Vec<String> {
+    fn written_by_track(&self) -> Vec<String> {
         let own = |entry: &StatementEntry| entry.source == Source::Track;
         let entries = self.server.statements_from(0);
         entries
@@ -339,7 +339,7 @@ fn a_cmi5_course_plays_without_warnings_until_it_is_satisfied() {
         "satisfied 1",
         "satisfied course",
     ];
-    assert_eq!(bench.from_track(), wanted);
+    assert_eq!(bench.written_by_track(), wanted);
     assert_eq!(bench.value("cmi5.score.scaled"), "0.9");
     assert_eq!(bench.value("cmi5.satisfied"), "true");
     assert_eq!(bench.value("cmi5.course.satisfied"), "true");
@@ -550,7 +550,7 @@ fn a_course_that_only_closes_is_abandoned() {
     play.say("initialized");
     assert!(!play.close());
     assert_eq!(bench.warnings(), ["terminated-missing"]);
-    assert_eq!(bench.from_track(), ["launched 2", "abandoned 2"]);
+    assert_eq!(bench.written_by_track(), ["launched 2", "abandoned 2"]);
 
     let silent = bench.launch(1, false);
     assert!(!silent.close());

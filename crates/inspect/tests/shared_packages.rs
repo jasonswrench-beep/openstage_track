@@ -1,13 +1,29 @@
-//! Runs the project's shared test packages, `test-packages/scorm12`, and
-//! compares every finding with the hand-written `expected.json`.
+//! Runs the project's shared test packages in `test-packages`, and compares
+//! every finding with the hand-written `expected.json`.
 
 use std::{fs, path::Path};
 
 use serde_json::Value;
 
 #[test]
-fn shared_packages_give_exactly_the_expected_findings() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-packages/scorm12");
+fn scorm12_packages_give_exactly_the_expected_findings() {
+    compare("scorm12", "scorm-1.2");
+}
+
+#[test]
+fn cmi5_packages_give_exactly_the_expected_findings() {
+    compare("cmi5", "cmi5");
+}
+
+#[test]
+fn xapi_packages_give_exactly_the_expected_findings() {
+    compare("xapi", "xapi");
+}
+
+fn compare(folder: &str, standard: &str) {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../test-packages")
+        .join(folder);
     if !folder.exists() {
         eprintln!("skipped: {} is not here yet", folder.display());
         return;
@@ -37,6 +53,9 @@ fn shared_packages_give_exactly_the_expected_findings() {
             wrong.push(format!("{name}\n  wanted {wanted:?}\n  found {findings:?}"));
         }
 
+        if name.starts_with("good/") {
+            assert_eq!(found["standard"], standard, "{name}");
+        }
         if let Some(launches) = package["launches"].as_array() {
             let wanted: Vec<_> = launches
                 .iter()

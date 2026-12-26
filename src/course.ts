@@ -5,6 +5,7 @@ import { showData } from "./datamodel.ts";
 import { el } from "./dom.ts";
 import { showFindings } from "./findings.ts";
 import type { KeyPress } from "./panes.ts";
+import { setUpStatements } from "./statements.ts";
 import { showTree } from "./tree.ts";
 import type { CourseUpdate, LaunchItem, OpenedPackage, TreeNode } from "./types.ts";
 
@@ -38,6 +39,8 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   const closeCourse = byId("close-course");
   const say = (text: string) => (byId("announce").textContent = text);
   const complain = (text: string) => (byId("notice").textContent = text);
+
+  const statements = setUpStatements(byId, say, complain);
 
   // What the course, data and log panes show while they are empty.
   const blank = new Map([course, byId("data"), byId("log")].map((body) => [body, [...body.childNodes]]));
@@ -74,6 +77,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
           nextLine = log.at(-1)!.index + 1;
         }
         if (Object.keys(data.values).length > 0) showData(byId("data"), data.values);
+        await statements.update();
       }
     } catch (error) {
       complain(`The call log could not be updated: ${error}`);
@@ -120,6 +124,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     showFrame(null);
     clear(byId("data"));
     clear(byId("log"));
+    statements.reset(opened.report.standard === "cmi5" || opened.report.standard === "xapi");
 
     if (opened.cannotPlay === null) {
       showTree(tree, [treeOf(opened)], (node) => {

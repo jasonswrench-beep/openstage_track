@@ -6,11 +6,16 @@ A free desktop app for course authors. It runs a course package the way a learni
 can see exactly what the package reports before it reaches a real one. Windows first, Apache 2.0, part of the OpenStage
 suite.
 
-**Where this stands:** Track opens a SCORM 1.2 package, lists its problems, plays its lessons, and shows every call and
-value. Scenarios, reports and the other standards are still to come.
+**Where this stands:** Track opens a SCORM 1.2, cmi5 or xAPI package, lists its problems, plays its lessons, and shows
+every call and value. Scenarios, reports and SCORM 2004 are still to come.
 
 Choose **Open package**, then a lesson. Choosing the lesson again continues the same attempt, as a second visit would in
-an LMS. **Start over** begins a new attempt.
+an LMS. **Start over** begins a new attempt; in a cmi5 or xAPI course, that
+starts the whole course over.
+
+For cmi5 and xAPI courses, **Statements** beside the call log lists every statement the course sent, says what is wrong
+with it, and filters by verb, actor and time. **Export JSON** saves the ones shown that the store accepted. Statements
+stay on this computer, and are gone when the package closes unless you export them.
 
 ## Running it
 
@@ -34,10 +39,11 @@ To see the panes filled with invented content, run `npm run dev` and open <http:
 | Part | What it does |
 | --- | --- |
 | `crates/inspect` | Checks a package and unpacks it safely |
-| `crates/track-server` | Serves the course on this computer only and records its calls |
+| `crates/track-server` | Serves the course on this computer only, records its calls, and holds the record store for cmi5 and xAPI |
 | `crates/open-course` | Joins those two. Both the window and the browser tests run it |
 | `src-tauri` | The window, the file dialog, and the few commands the page may use |
 | `src/course.ts` | Opens packages, plays lessons and fills the panes |
+| `src/statements.ts` | Lists, filters and exports statements |
 
 Two rules for the course view:
 

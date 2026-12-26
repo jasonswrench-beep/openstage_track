@@ -1,6 +1,6 @@
 # openstage-inspect
 
-Checks a SCORM 1.2 package before OpenStage Track plays it, following "Package inspection" in
+Checks a SCORM 1.2, cmi5 or xAPI package before OpenStage Track plays it, following "Package inspection" in
 the Track specification.
 
 ```rust
@@ -11,6 +11,10 @@ for finding in &report.findings {
 // The player needs the files on disk, and one of report.items to launch.
 openstage_inspect::extract_file("course.zip", "empty-folder", &Default::default())?;
 ```
+
+The manifest's name decides the standard: `cmi5.xml`, `imsmanifest.xml` or `tincan.xml`. If a
+package has more than one, one in its proper place comes first, then cmi5, SCORM and xAPI in that
+order. `report.course` and each item's `activity` are filled in for cmi5 and xAPI only.
 
 To see a report as JSON, run `cargo run --example inspect course.zip`.
 
@@ -28,17 +32,18 @@ from another is left out.
 | `path-too-long` (warning) | Over 200 characters |
 | `path-illegal-character` | A name that Windows refuses, or a backslash |
 | `path-case-collision` | Two files whose names differ only in case |
-| `manifest-missing`, `manifest-not-at-root` | No `imsmanifest.xml`, or it is in a subfolder |
+| `manifest-missing`, `manifest-not-at-root` | No manifest, or it is in a subfolder |
 | `manifest-malformed` | Not well-formed XML |
 | `manifest-invalid` | Breaks the schema (error) or a SCORM rule beyond it (warning) |
 | `standard-unsupported` | A SCORM 2004 package |
 | `metadata-missing` (warning) | No schema name or version |
-| `identifier-duplicate`, `identifier-invalid` | Used twice, or not a legal XML ID |
+| `identifier-duplicate`, `identifier-invalid` | Used twice, or not a legal XML ID (in cmi5 and xAPI, not a full address) |
 | `reference-unresolved` | Points at an identifier that doesn't exist |
 | `reference-outside-package` | A file reference that leaves the package |
 | `file-missing`, `file-case-mismatch` | Not in the package, or there with different case |
 | `launch-missing` | An item, or the whole package, has nothing to open |
 | `launch-not-loadable` | The launch file is empty |
+| `launch-parameter-conflict` | The launch address of a cmi5 or xAPI activity already has a parameter that the LMS adds |
 
 ## Handling untrusted packages
 
@@ -55,5 +60,8 @@ the network.
 - These are warnings until they are confirmed in the SCORM 1.2 Content Aggregation Model: missing
   metadata, titles, `adlcp:scormtype`, or default organization, and a resource type other than
   `webcontent`.
+- For cmi5, the rules restate `CourseStructure.xsd` from the published specification. xAPI itself
+  defines no packages, so `tincan.xml` is checked against the published convention for it.
+- A cmi5 course structure without a zip around it can't be opened yet.
 - SCORM 1.2 gives no path length limit. 200 is this library's choice and can be changed in `Limits`.
 - Files that are in the zip but not in the manifest are not reported.

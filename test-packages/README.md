@@ -1,7 +1,7 @@
 # Test packages
 
-Course packages with known contents, for testing OpenStage Track. SCORM 1.2 is done;
-SCORM 2004, cmi5 and xAPI will get their own folders beside it.
+Course packages with known contents, for testing OpenStage Track. SCORM 1.2, cmi5 and xAPI are
+done; SCORM 2004 will get its own folder beside them.
 
 | Path | What it is |
 | --- | --- |
@@ -9,8 +9,9 @@ SCORM 2004, cmi5 and xAPI will get their own folders beside it.
 | [scorm12/expected.json](scorm12/expected.json) | The same, for tests. Written by hand |
 | scorm12/good | 8 packages that should give no findings |
 | scorm12/broken | 33 packages with one defect each: 29 found by inspection, 4 found by playing the course |
+| [cmi5/EXPECTED.md](cmi5/EXPECTED.md), [xapi/EXPECTED.md](xapi/EXPECTED.md) | The same for cmi5 and xAPI, 58 packages. Each folder has its own expected.json |
 | [real](real/README.md) | Place for real exports from Author, Scroll and others |
-| build.mjs | Builds the zips and EXPECTED.md |
+| build.mjs, build-xapi.mjs | Build the zips and EXPECTED.md: for SCORM 1.2, and for cmi5 and xAPI |
 | zip.mjs | Writes the zips, for every standard |
 
 ## Using them in a test
@@ -29,7 +30,8 @@ A missing finding is a failure, and so is an extra one.
 
 A listed file that is missing or in the wrong case is reported at its `<file>` line. In
 `sessions`, `{ "repeat": "x", "times": 4097 }` stands for a string of 4,097 x characters.
-Each course makes all its calls as soon as it loads.
+Each course makes all its calls as soon as it loads. For cmi5 and xAPI, `sessions` lists the
+requests to the record store as the call log names them.
 
 Identifier defects, and some reference defects, also break the manifest schema. Only the specific
 finding is expected, not `manifest-invalid` as well.
@@ -42,6 +44,8 @@ Edit `build.mjs` and `expected.json`, then run:
 node test-packages/build.mjs
 node test-packages/build.mjs --check
 ```
+
+For cmi5 and xAPI, use `build-xapi.mjs` in the same way.
 
 Do not unpack and re-zip a package by hand. Some have file names that Windows cannot store.
 
