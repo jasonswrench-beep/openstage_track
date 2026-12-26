@@ -53,6 +53,11 @@ impl Lesson {
         matches!(self, Self::Sco(_))
     }
 
+    /// Whether the course can keep a learner out of a lesson.
+    pub fn has_sequencing(&self) -> bool {
+        matches!(self, Self::Sco(sco) if sco.scorm2004.is_some())
+    }
+
     /// Why a scenario can't be run on this lesson, if it needs something that the
     /// standard doesn't have.
     pub fn refuses(&self, changes: &Overrides) -> Option<String> {

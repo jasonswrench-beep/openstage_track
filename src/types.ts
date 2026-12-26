@@ -114,7 +114,7 @@ export interface RunResult {
   scenario: Named;
   profile: Named;
   item: { identifier: string; title: string };
-  outcome: "pass" | "warning" | "fail" | "stopped";
+  outcome: "pass" | "warning" | "fail" | "stopped" | "locked";
   problem: string | null;
   steps: StepResult[];
   warnings: Warning[];

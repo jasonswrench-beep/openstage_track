@@ -8,6 +8,7 @@ const MARKS = {
   fail: ["✖", "Fail"],
   skipped: ["–", "Does not apply"],
   stopped: ["■", "Stopped"],
+  locked: ["–", "Locked at first"],
 } as const;
 
 const LONGEST = 60;

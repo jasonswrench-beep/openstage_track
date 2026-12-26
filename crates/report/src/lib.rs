@@ -87,8 +87,8 @@ impl From<RunOutcome> for Outcome {
             RunOutcome::Pass => Self::Pass,
             RunOutcome::Warning => Self::Warning,
             RunOutcome::Fail => Self::Fail,
-            // The author stopped it, which says nothing about the package.
-            RunOutcome::Stopped => Self::NotRun,
+            // The author stopped it, or the course has it locked at first. That says nothing about the package.
+            RunOutcome::Stopped | RunOutcome::Locked => Self::NotRun,
         }
     }
 }

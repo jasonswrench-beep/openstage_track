@@ -140,6 +140,8 @@ test("closing the window without LMSFinish is reported", async ({ context }) => 
     }),
   );
   await play(page, await track.ask("relaunch"));
+  // While a route is set, Playwright holds every request until it answers, and a page that closes can lose its last one.
+  await page.unrouteAll();
   await page.close();
 
   const closed = await track.closed(2);

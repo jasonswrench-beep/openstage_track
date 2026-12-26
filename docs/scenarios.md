@@ -115,6 +115,11 @@ run on these courses, nor one with a mastery score on xAPI.
 
 A cmi5 course that asks for a window of its own stays in Track's window during a scenario, so that Track can click in it.
 
+## Lessons that are locked at first
+
+A SCORM 2004 course can keep a lesson closed until the learner has done another one. A scenario starts as a new learner,
+so it can't test such a lesson. The result is **Locked at first**, which doesn't count against the course.
+
 ## What Track can't repeat
 
 - **Dragging.** The run stops there and says so.

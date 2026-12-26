@@ -54,6 +54,9 @@ pub enum Outcome {
     Fail,
     /// The person stopped the run.
     Stopped,
+    /// The course's own rules keep the lesson closed until the learner has done
+    /// something else, so there was nothing to test.
+    Locked,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

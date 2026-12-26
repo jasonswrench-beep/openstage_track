@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use track_server::{Action, Profile, Settings, StageCommand, StageReply, TrackServer};
+use track_server::{Action, Profile, Record, Settings, StageCommand, StageReply, TrackServer};
 
 use crate::check::{Facts, Holds, Verdict, Visit, warnings_of};
 use crate::lesson::{Lesson, Ready};
@@ -154,12 +154,13 @@ pub fn run(plan: &Plan, host: &dyn Host) -> Run {
     let any = |outcome| result.steps.iter().any(|step| step.outcome == outcome);
     result.outcome = match &ended {
         Some(End::Stopped) => Outcome::Stopped,
+        Some(End::Locked(_)) => Outcome::Locked,
         Some(End::Problem(_)) => Outcome::Fail,
         None if any(StepOutcome::Fail) => Outcome::Fail,
         None if any(StepOutcome::Warning) || !result.warnings.is_empty() => Outcome::Warning,
         None => Outcome::Pass,
     };
-    if let Some(End::Problem(problem)) = ended {
+    if let Some(End::Problem(problem) | End::Locked(problem)) = ended {
         result.problem = Some(problem);
     }
     Run { result, recorded }
@@ -184,6 +185,8 @@ fn settings_for(plan: &Plan) -> Settings {
 enum End {
     Stopped,
     Problem(String),
+    /// SCORM 2004 sequencing didn't let a new learner into the lesson, and why.
+    Locked(String),
 }
 
 struct Session<'a> {
@@ -272,7 +275,33 @@ impl Session<'_> {
         self.visit_start = self.server.log().len();
         let url = self.lesson.launch(self.server, attempt == Attempt::New);
         let url = url.map_err(|error| End::Problem(format!("{error}.")))?;
-        self.ask(StageCommand::Open { url }, OPENING).map(drop)
+        self.ask(StageCommand::Open { url }, OPENING)?;
+        match self.locked() {
+            Some(reason) => Err(End::Locked(reason)),
+            None => Ok(()),
+        }
+    }
+
+    /// Why the course's rules kept the lesson closed at the first visit, if they
+    /// did. At a later one, the learner's own session caused it, and the checks
+    /// that follow say what is wrong.
+    fn locked(&self) -> Option<String> {
+        if self.visit_start > 0 || !self.plan.lesson.has_sequencing() {
+            return None;
+        }
+        self.wait_until(SETTLED * 5, || !self.server.log().is_empty());
+        let log = self.server.log();
+        match &log.first()?.record {
+            Record::Navigation {
+                opened: None,
+                notes,
+                ..
+            } => Some(format!(
+                "The course's own rules keep this lesson closed for a new learner. {}",
+                notes.join(" ")
+            )),
+            _ => None,
+        }
     }
 
     fn close(&mut self, abrupt: bool) -> Result<(), End> {

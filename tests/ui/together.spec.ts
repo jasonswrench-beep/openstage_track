@@ -1,4 +1,5 @@
 // The parts of Track on courses of every standard: play, scenarios, statements and the report in one go.
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -98,7 +99,7 @@ for (const standard of STANDARDS) {
   });
 }
 
-test("a scenario of clicks and checks works on a cmi5 course, and its statements are shown", async ({ page, bridge, folder }) => {
+test("a scenario of clicks and checks works on a cmi5 course, and its statements are shown", async ({ page, bridge, folder }, info) => {
   await open(page, bridge, "cmi5/good/single-au.zip");
   await expect(page.locator("#profiles")).toBeHidden();
   const check = (name: string, that: unknown) => ({ do: "check", name, that, seconds: 5 });
@@ -142,6 +143,9 @@ test("a scenario of clicks and checks works on a cmi5 course, and its statements
   await expect(rows.filter({ hasText: "launched" })).toHaveCount(2);
   await page.getByRole("treeitem").last().click();
   await expect(rows.filter({ hasText: "launched" })).toHaveCount(1);
+  // The course's four, and "launched" and "satisfied" from Track.
+  await expect(rows).toHaveCount(6);
+  await page.screenshot({ path: info.outputPath("cmi5.png") });
 });
 
 test("a course that crashes is not blamed for what the crash cut off", async ({ page, bridge, folder }) => {
@@ -156,4 +160,35 @@ test("a scenario that needs what a standard lacks says so instead of failing", a
   await page.getByRole("combobox", { name: "Scenario" }).selectOption("Time limit reached");
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.locator("#notice")).toHaveText("The scenario can't run: it sets a time limit, and xAPI has nothing to tell a course about that.");
+});
+
+test("a lesson that the course locks at first doesn't count against the course", async ({ page, bridge, folder }) => {
+  await open(page, bridge, "scorm2004/good/unlocked-lesson-4th.zip");
+  await page.getByLabel("Lesson", { exact: true }).selectOption("Lesson 2");
+  await run(page, "First launch and clean exit");
+  await expect(results(page).getByRole("row", { name: "Overall" })).toContainText("Locked at first");
+  await page.keyboard.press("Escape");
+  expect((await report(page, bridge, folder)).outcome).toBe("pass");
+});
+
+// Needs the built runner: TRACK_CLI=path/to/openstage-track-cli npm run test:ui
+test("the command-line runner writes the same report as the window", async ({ page, bridge, folder }) => {
+  const runner = process.env.TRACK_CLI;
+  test.skip(!runner, "TRACK_CLI doesn't name the built runner");
+  test.setTimeout(240_000);
+  const courses = ["scorm12/good/single-sco", "scorm12/broken/file-missing", "scorm2004/good/navigation-buttons", "scorm2004/good/unlocked-lesson-4th", "cmi5/good/single-au", "cmi5/broken/runtime-no-terminated", "xapi/good/save-and-read-state"];
+  for (const course of courses) {
+    await test.step(course, async () => {
+      await open(page, bridge, `${course}.zip`);
+      await run(page, "First launch and clean exit");
+      await page.keyboard.press("Escape");
+      const ours = await report(page, bridge, folder);
+      const file = join(folder, "runner.json");
+      const done = spawnSync(runner!, [join(packages, `${course}.zip`), "--lesson", "1", "--scenario", "first-launch", "--report", file], { encoding: "utf8" });
+      expect(done.status, done.stderr).toBe(ours.outcome === "fail" ? 1 : 0);
+      const theirs = JSON.parse(readFileSync(file, "utf8"));
+      // The bridge calls its version "test".
+      expect(steady({ ...theirs, trackVersion: "" })).toEqual(steady({ ...ours, trackVersion: "" }));
+    });
+  }
 });

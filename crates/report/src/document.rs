@@ -92,7 +92,11 @@ fn mark(outcome: Outcome, not_run: &'static str) -> Mark {
 }
 
 fn run_mark(run: &RunResult) -> Mark {
-    mark(run.outcome.into(), "Stopped")
+    let not_run = match run.outcome {
+        RunOutcome::Locked => "Locked at first",
+        _ => "Stopped",
+    };
+    mark(run.outcome.into(), not_run)
 }
 
 impl Document {
