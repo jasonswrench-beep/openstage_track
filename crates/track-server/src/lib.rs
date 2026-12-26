@@ -15,6 +15,7 @@
 
 mod http;
 mod log;
+mod profile;
 mod session;
 mod timespan;
 
@@ -27,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 
 pub use log::{CallRecord, LogEntry, Record, Warning};
+pub use profile::{Behavior, CallOrder, IgnoredChange, LengthIn, OverLimit, Profile, Save};
 pub use session::DataSnapshot;
 use session::Session;
 
@@ -66,7 +68,7 @@ pub struct Settings {
     pub student_name: String,
     pub credit: bool,
     pub lesson_mode: LessonMode,
-    pub over_limit: OverLimit,
+    pub profile: Profile,
 }
 
 impl Default for Settings {
@@ -76,7 +78,7 @@ impl Default for Settings {
             student_name: "Learner, Test".into(),
             credit: true,
             lesson_mode: LessonMode::Normal,
-            over_limit: OverLimit::Warn,
+            profile: Profile::default(),
         }
     }
 }
@@ -87,16 +89,6 @@ pub enum LessonMode {
     Browse,
     Normal,
     Review,
-}
-
-/// What happens to text longer than SCORM 1.2 allows, such as suspend data.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum OverLimit {
-    /// Keep the text and add a warning to the log.
-    Warn,
-    /// Refuse the call with error 405, as a strict LMS does.
-    Reject,
 }
 
 /// A running server for one package. Dropping it stops the server.

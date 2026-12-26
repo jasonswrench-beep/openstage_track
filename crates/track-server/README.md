@@ -51,7 +51,7 @@ Log entries carry `warnings`, each with a stable `code`:
 
 | Code | Meaning |
 | --- | --- |
-| `value-too-long` | Text is over the SCORM 1.2 limit. By default it is kept, so the test can go on. `OverLimit::Reject` answers with error 405 instead. |
+| `value-too-long` | Text is over the SCORM 1.2 limit. By default it is kept, so the test can go on. A profile can cut it off or answer with error 405 instead. |
 | `value-near-limit` | Text is at 90% of the limit or more, or over it when counted in bytes. |
 | `value-out-of-range` | A number is outside its range. The call is refused with error 405. |
 | `initialize-missing` | The page closed and `LMSInitialize` never succeeded. Not reported when `Sco::asset` is set. |

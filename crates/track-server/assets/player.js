@@ -42,6 +42,30 @@
     }
   };
 
+  // src/behavior.ts
+  function isUnsupported({ unsupported }, pattern) {
+    return unsupported.some((name) => pattern === name || pattern.startsWith(`${name}.`));
+  }
+  function isIgnored({ ignoredChanges }, pattern, from, to) {
+    const covers = (values, value) => values.length === 0 || values.includes(value);
+    return ignoredChanges.some(
+      (change) => change.element === pattern && covers(change.from, from) && covers(change.to, to)
+    );
+  }
+  function lengthOf({ lengthIn }, text) {
+    return lengthIn === "bytes" ? new TextEncoder().encode(text).length : text.length;
+  }
+  function cut(behavior, text, max) {
+    let kept = "";
+    let length = 0;
+    for (const character of text) {
+      length += lengthOf(behavior, character);
+      if (length > max) break;
+      kept += character;
+    }
+    return kept;
+  }
+
   // src/model.ts
   var DECIMAL = /^-?(\d+(\.\d*)?|\.\d+)$/;
   var oneOf = (...words) => (value) => words.includes(value) ? void 0 : `must be one of: ${words.map((word) => `"${word}"`).join(", ")}`;
@@ -153,14 +177,14 @@
   var KEYWORDS = ["_children", "_count", "_version"];
   var toPattern = (name) => /\.n(?=\.|$)/.test(name) ? "" : name.replace(/\.(0|[1-9]\d*)(?=\.|$)/g, ".n");
   var isGroup = (pattern) => CHILDREN.has(pattern) || ARRAYS.has(pattern);
-  var _values, _overLimit, _DataModel_instances, getKeyword_fn, count_fn, checkIndexes_fn, checkLength_fn;
+  var _values, _behavior, _DataModel_instances, checkSupport_fn, getKeyword_fn, count_fn, checkIndexes_fn, limitLength_fn;
   var DataModel = class {
-    constructor(initial, overLimit) {
+    constructor(initial, behavior) {
       __privateAdd(this, _DataModel_instances);
       __privateAdd(this, _values);
-      __privateAdd(this, _overLimit);
+      __privateAdd(this, _behavior);
       __privateSet(this, _values, new Map(Object.entries(initial)));
-      __privateSet(this, _overLimit, overLimit);
+      __privateSet(this, _behavior, behavior);
     }
     /** Reads a value the way the LMS itself can, with no access rules. */
     peek(name) {
@@ -175,6 +199,7 @@
       const pattern = toPattern(base);
       if (keyword) return __privateMethod(this, _DataModel_instances, getKeyword_fn).call(this, name, base, pattern, keyword);
       const rule = findRule(name, pattern);
+      __privateMethod(this, _DataModel_instances, checkSupport_fn).call(this, name, pattern);
       if (rule.access === "write-only") {
         throw new ScormError("404", `${name} can be set but not read.`);
       }
@@ -188,6 +213,7 @@
         throw new ScormError("402", `${keyword} is a keyword and cannot be set.`);
       }
       const rule = findRule(name, toPattern(name));
+      __privateMethod(this, _DataModel_instances, checkSupport_fn).call(this, name, pattern);
       if (rule.access === "read-only") {
         throw new ScormError("403", `${name} is set by the LMS and cannot be changed by the course.`);
       }
@@ -201,17 +227,29 @@
           "value-out-of-range"
         );
       }
-      const stored = rule.appends ? this.peek(name) + value : value;
-      const warnings = rule.maxLength === void 0 ? [] : __privateMethod(this, _DataModel_instances, checkLength_fn).call(this, name, stored, rule.maxLength);
+      const before = this.peek(name);
+      if (isIgnored(__privateGet(this, _behavior), pattern, before, value)) {
+        const note = `The LMS answered "true" but kept ${name} at "${before}", as this profile says.`;
+        return { stored: before, warnings: [], notes: [note] };
+      }
+      const wanted = rule.appends ? before + value : value;
+      const max = __privateGet(this, _behavior).limits[pattern] ?? rule.maxLength;
+      const { stored, warnings } = max === void 0 ? { stored: wanted, warnings: [] } : __privateMethod(this, _DataModel_instances, limitLength_fn).call(this, name, wanted, max, max === rule.maxLength);
       __privateGet(this, _values).set(name, stored);
-      return { stored, warnings };
+      return { stored, warnings, notes: [] };
     }
   };
   _values = new WeakMap();
-  _overLimit = new WeakMap();
+  _behavior = new WeakMap();
   _DataModel_instances = new WeakSet();
+  checkSupport_fn = function(name, pattern) {
+    if (isUnsupported(__privateGet(this, _behavior), pattern)) {
+      throw new ScormError("401", `This LMS does not support ${name}.`);
+    }
+  };
   getKeyword_fn = function(name, base, pattern, keyword) {
     if (!ELEMENTS.has(pattern) && !isGroup(pattern)) throw unknownElement(name);
+    __privateMethod(this, _DataModel_instances, checkSupport_fn).call(this, name, pattern);
     if (keyword === "_version") {
       if (base === "cmi") return "3.4";
       throw unknownElement(name);
@@ -220,7 +258,8 @@
     if (keyword === "_children") {
       const children = CHILDREN.get(pattern);
       if (children === void 0) throw new ScormError("202", `${base} has no child elements.`);
-      return children;
+      const supported = (child) => !isUnsupported(__privateGet(this, _behavior), `${pattern}.${child}`);
+      return children.split(",").filter(supported).join(",");
     }
     if (!ARRAYS.has(pattern)) throw new ScormError("203", `${base} is not an array.`);
     return String(__privateMethod(this, _DataModel_instances, count_fn).call(this, base));
@@ -249,29 +288,30 @@
       );
     });
   };
-  checkLength_fn = function(name, value, max) {
-    if (value.length > max) {
-      const problem2 = `${name} is ${value.length} characters. The SCORM 1.2 limit is ${max}`;
-      if (__privateGet(this, _overLimit) === "reject") {
+  limitLength_fn = function(name, value, max, standard) {
+    const behavior = __privateGet(this, _behavior);
+    const length = lengthOf(behavior, value);
+    const limit = standard ? "The SCORM 1.2 limit is" : "This LMS's limit is";
+    if (length > max) {
+      const problem2 = `${name} is ${length} ${behavior.lengthIn}. ${limit} ${max}`;
+      if (behavior.overLimit === "reject") {
         throw new ScormError("405", `${problem2}.`, "value-too-long");
       }
-      const message = `${problem2}, so a strict LMS would refuse it or cut it off.`;
-      return [{ code: "value-too-long", message }];
+      const cutOff = behavior.overLimit === "truncate";
+      const message = cutOff ? `${problem2}, so the LMS cut off the rest without telling the course.` : `${problem2}, so a strict LMS would refuse it or cut it off.`;
+      return { stored: cutOff ? cut(behavior, value, max) : value, warnings: [{ code: "value-too-long", message }] };
     }
-    const bytes = new TextEncoder().encode(value).length;
+    const near = (message) => ({ stored: value, warnings: [{ code: "value-near-limit", message }] });
+    const bytes = lengthOf({ ...behavior, lengthIn: "bytes" }, value);
     if (bytes > max) {
-      return [
-        {
-          code: "value-near-limit",
-          message: `${name} is within ${max} characters but takes ${bytes} bytes, so an LMS that counts bytes would refuse it or cut it off.`
-        }
-      ];
+      return near(
+        `${name} is within ${max} characters but takes ${bytes} bytes, so an LMS that counts bytes would refuse it or cut it off.`
+      );
     }
-    if (value.length >= max * 0.9) {
-      const message = `${name} is ${value.length} characters, close to the SCORM 1.2 limit of ${max}.`;
-      return [{ code: "value-near-limit", message }];
+    if (length >= max * 0.9) {
+      return near(`${name} is ${length} ${behavior.lengthIn}, close to ${standard ? "the SCORM 1.2" : "this LMS's"} limit of ${max}.`);
     }
-    return [];
+    return { stored: value, warnings: [] };
   };
   function splitKeyword(name) {
     const dot = name.lastIndexOf(".");
@@ -293,7 +333,9 @@
   // src/api.ts
   var noEffects = () => ({ warnings: [], notes: [], changes: {} });
   function createScorm12Api(options) {
-    const model = new DataModel(options.data, options.overLimit);
+    const { behavior } = options;
+    const model = new DataModel(options.data, behavior);
+    const lenient = behavior.callOrder === "lenient";
     const now = options.now ?? (() => /* @__PURE__ */ new Date());
     let state = "not initialized";
     let lastError = "0";
@@ -325,7 +367,7 @@
       return record(name, args, returned, effects);
     };
     const requireRunning = () => {
-      if (state === "running") return;
+      if (state === "running" || lenient) return;
       throw new ScormError(
         "301",
         state === "finished" ? "The course already called LMSFinish." : "The course has not called LMSInitialize yet."
@@ -343,13 +385,13 @@
         notes.push(`The LMS set cmi.core.lesson_status to "${status}" because ${reason}.`);
       };
       const browsing = model.peek("cmi.core.lesson_mode") === "browse";
-      if (model.peek("cmi.core.lesson_status") === "not attempted") {
+      if (behavior.completeOnTerminate && model.peek("cmi.core.lesson_status") === "not attempted") {
         change(browsing ? "browsed" : "completed", "the course finished without setting a status");
       }
       const mastery = model.peek("cmi.student_data.mastery_score");
       const raw = model.peek("cmi.core.score.raw");
       const forCredit = model.peek("cmi.core.credit") === "credit" && !browsing;
-      if (forCredit && mastery !== "" && raw !== "" && Number.isFinite(Number(mastery))) {
+      if (behavior.scoreDecidesStatus && forCredit && mastery !== "" && raw !== "" && Number.isFinite(Number(mastery))) {
         const passed = Number(raw) >= Number(mastery);
         change(
           passed ? "passed" : "failed",
@@ -360,7 +402,7 @@
     return {
       LMSInitialize: (parameter) => run("LMSInitialize", [parameter], "false", () => {
         requireEmpty(parameter);
-        if (state !== "not initialized") {
+        if (state !== "not initialized" && !lenient) {
           throw new ScormError(
             "101",
             state === "running" ? "The course already called LMSInitialize." : "The course cannot start again after LMSFinish."
@@ -386,8 +428,9 @@
         if (value === void 0 || value === null) {
           throw new ScormError("201", `The course sent no value for ${name}.`);
         }
-        const { stored, warnings } = model.set(name, String(value));
+        const { stored, warnings, notes } = model.set(name, String(value));
         effects.changes[name] = stored;
+        effects.notes.push(...notes);
         effects.warnings.push(...warnings);
         return "true";
       }),
@@ -537,7 +580,7 @@
     });
     window.API = createScorm12Api({
       data: launch.data,
-      overLimit: launch.overLimit,
+      behavior: launch.behavior,
       onCall: (record) => recorder.call(record)
     });
     window.addEventListener("pagehide", () => recorder.close());

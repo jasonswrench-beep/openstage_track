@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { type CallRecord, createScorm12Api, type Scorm12Api } from "../src/api.ts";
-import type { OverLimit } from "../src/model.ts";
+import { type Behavior, STANDARD_BEHAVIOR } from "../src/behavior.ts";
 
 interface Bench {
   api: Scorm12Api;
@@ -11,7 +11,7 @@ interface Bench {
   get: (name: string) => string;
 }
 
-function bench(data: Record<string, string> = {}, overLimit: OverLimit = "warn"): Bench {
+function bench(data: Record<string, string> = {}, behavior: Partial<Behavior> = {}): Bench {
   const log: CallRecord[] = [];
   const api = createScorm12Api({
     data: {
@@ -21,7 +21,7 @@ function bench(data: Record<string, string> = {}, overLimit: OverLimit = "warn")
       "cmi.core.student_id": "test-learner",
       ...data,
     },
-    overLimit,
+    behavior: { ...STANDARD_BEHAVIOR, ...behavior },
     onCall: (record) => log.push(record),
   });
   const set = (name: string, value: unknown) => {
@@ -40,8 +40,8 @@ function bench(data: Record<string, string> = {}, overLimit: OverLimit = "warn")
   return { api, log, set, get };
 }
 
-function running(data?: Record<string, string>, overLimit?: OverLimit): Bench {
-  const started = bench(data, overLimit);
+function running(data?: Record<string, string>, behavior?: Partial<Behavior>): Bench {
+  const started = bench(data, behavior);
   expect(started.api.LMSInitialize("")).toBe("true");
   return started;
 }
@@ -201,7 +201,7 @@ test.each([
   expect(warningsFor("x".repeat(limit + 1))).toEqual(["value-too-long"]);
   expect(get(name)).toHaveLength(limit + 1);
 
-  const strict = running({}, "reject");
+  const strict = running({}, { overLimit: "reject" });
   expect(strict.set(name, "x".repeat(limit))).toBe("0");
   expect(strict.api.LMSSetValue(name, "x".repeat(limit + 1))).toBe("false");
   expect(strict.log.at(-1)).toMatchObject({
@@ -256,4 +256,55 @@ test("odd arguments are logged and never throw into the course", () => {
   expect(api.LMSGetLastError()).toBe("101");
   expect(api.LMSGetErrorString(hostile)).toBe("");
   expect(log.at(1)?.arguments).toEqual(["[object]"]);
+});
+
+test("a profile can cut text off, count bytes and set its own limits", () => {
+  const cutting = running({}, { overLimit: "truncate" });
+  expect(cutting.set("cmi.core.lesson_location", "x".repeat(300))).toBe("0");
+  expect(cutting.get("cmi.core.lesson_location")).toBe("x".repeat(255));
+  const call = cutting.log.find((entry) => entry.function === "LMSSetValue");
+  expect(call?.changes).toEqual({ "cmi.core.lesson_location": "x".repeat(255) });
+  expect(call?.warnings.map(({ code }) => code)).toEqual(["value-too-long"]);
+
+  const small = running({}, { overLimit: "truncate", lengthIn: "bytes", limits: { "cmi.suspend_data": 5 } });
+  expect(small.set("cmi.suspend_data", "ééé")).toBe("0");
+  expect(small.get("cmi.suspend_data")).toBe("éé");
+});
+
+test("a profile can lack elements", () => {
+  const { get, set } = running({}, { unsupported: ["cmi.interactions", "cmi.core.score.max"] });
+  expect(set("cmi.interactions.0.id", "q1")).toBe("401");
+  expect(get("cmi.interactions._count")).toBe("error 401");
+  expect(get("cmi.core.score._children")).toBe("raw,min");
+  expect(get("cmi._children")).not.toContain("interactions");
+  expect(set("cmi.core.score.raw", "5")).toBe("0");
+  expect(set("cmi.interactions_extra", "5")).toBe("201");
+});
+
+test("a profile can ignore changes", () => {
+  const ignoredChanges = [{ element: "cmi.core.lesson_status", from: ["passed"], to: ["failed", "incomplete"] }];
+  const { get, set, log } = running({}, { ignoredChanges });
+  set("cmi.core.lesson_status", "incomplete");
+  expect(get("cmi.core.lesson_status")).toBe("incomplete");
+  set("cmi.core.lesson_status", "passed");
+  expect(set("cmi.core.lesson_status", "failed")).toBe("0");
+  expect(log.at(-2)?.notes[0]).toContain('kept cmi.core.lesson_status at "passed"');
+  expect(get("cmi.core.lesson_status")).toBe("passed");
+});
+
+test("a profile can accept calls out of order", () => {
+  const { api, set, get } = bench({}, { callOrder: "lenient" });
+  expect(set("cmi.core.lesson_location", "2")).toBe("0");
+  expect(api.LMSInitialize("")).toBe("true");
+  expect(api.LMSInitialize("")).toBe("true");
+  expect(api.LMSFinish("")).toBe("true");
+  expect(get("cmi.core.lesson_location")).toBe("2");
+});
+
+test("a profile can leave the status alone when the course finishes", () => {
+  const mastery = { "cmi.student_data.mastery_score": "80" };
+  const { api, log, set } = running(mastery, { scoreDecidesStatus: false, completeOnTerminate: false });
+  set("cmi.core.score.raw", "90");
+  api.LMSFinish("");
+  expect(log.at(-1)?.changes).toEqual({});
 });

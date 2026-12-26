@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tempfile::TempDir;
-use track_server::{Record, Sco, Settings, TrackServer};
+use track_server::{Behavior, Profile, Record, Save, Sco, Settings, TrackServer};
 
 struct Bench {
     server: TrackServer,
@@ -22,8 +22,19 @@ struct Page {
 
 impl Bench {
     fn new() -> Self {
+        Self::with(Behavior::default())
+    }
+
+    fn with(behavior: Behavior) -> Self {
         let files = tempfile::tempdir().unwrap();
-        let server = TrackServer::start(files.path(), Settings::default()).unwrap();
+        let settings = Settings {
+            profile: Profile {
+                behavior,
+                ..Profile::default()
+            },
+            ..Settings::default()
+        };
+        let server = TrackServer::start(files.path(), settings).unwrap();
         Self {
             server,
             _files: files,
@@ -285,4 +296,55 @@ fn tells_the_window_about_changes() {
     assert_eq!(updates.load(Ordering::SeqCst), 2);
     assert_eq!(bench.server.log_from(1).len(), 1);
     assert!(bench.server.log_from(99).is_empty());
+}
+
+/// Suspend data at a second visit, when the course set it twice in the first,
+/// committed in between, and then went on to `last`.
+fn suspend_data_after(behavior: Behavior, last: &str) -> String {
+    let bench = Bench::with(behavior);
+    let set = |seq, value| call(seq, "LMSSetValue", json!({ "cmi.suspend_data": value }));
+    let first = bench.open("a");
+    first.send(json!([
+        call(1, "LMSInitialize", json!({})),
+        set(2, "one"),
+        call(3, "LMSCommit", json!({})),
+        set(4, "two"),
+        call(5, last, json!({})),
+        closing(6),
+    ]));
+    bench.closing(&first);
+    bench.open("a").value("cmi.suspend_data").to_string()
+}
+
+#[test]
+fn a_profile_decides_what_is_saved() {
+    let when = |save| Behavior {
+        save,
+        ..Behavior::default()
+    };
+    assert_eq!(suspend_data_after(when(Save::Commit), "none"), "one");
+    assert_eq!(suspend_data_after(when(Save::Commit), "LMSFinish"), "two");
+    assert_eq!(suspend_data_after(when(Save::Always), "none"), "two");
+    assert_eq!(suspend_data_after(when(Save::Terminate), "none"), "");
+    assert_eq!(
+        suspend_data_after(when(Save::Terminate), "LMSFinish"),
+        "two"
+    );
+    let forgetful = Behavior {
+        keep_without_suspend: false,
+        ..Behavior::default()
+    };
+    assert_eq!(suspend_data_after(forgetful, "LMSFinish"), "");
+}
+
+#[test]
+fn a_profile_file_with_a_misspelled_field_is_refused() {
+    let profile = |behavior: Value| {
+        let file = json!({ "id": "a", "name": "A", "behavior": behavior });
+        serde_json::from_value::<Profile>(file)
+    };
+    let read = profile(json!({ "overLimit": "truncate" })).unwrap();
+    assert_eq!(read.behavior.save, Save::Commit);
+    let problem = profile(json!({ "overlimit": "truncate" })).unwrap_err();
+    assert!(problem.to_string().contains("overlimit"));
 }

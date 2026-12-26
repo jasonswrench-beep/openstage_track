@@ -5,7 +5,7 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::{Deserialize, Serialize};
 
 use crate::log::{CallRecord, LogEntry, Record, Warning};
-use crate::{timespan, LessonMode, OverLimit, Sco, Settings};
+use crate::{timespan, Behavior, LessonMode, Save, Sco, Settings};
 
 /// Courses often call `LMSFinish` while the page is unloading, so its last calls
 /// can arrive just after it reports closing. Wait for this much silence.
@@ -46,7 +46,7 @@ pub struct LaunchInfo {
     title: String,
     course_url: String,
     data: Values,
-    over_limit: OverLimit,
+    behavior: Behavior,
 }
 
 /// The learner's saved progress in one SCO.
@@ -72,6 +72,8 @@ struct Launch {
     sco: String,
     attempt: u32,
     asset: bool,
+    save: Save,
+    keep_without_suspend: bool,
     data: DataSnapshot,
     next_seq: u64,
     /// Messages that arrived ahead of an earlier one.
@@ -79,6 +81,8 @@ struct Launch {
     last_heard: Instant,
     initialized: bool,
     finished: bool,
+    /// Something was saved for the next visit.
+    saved: bool,
     closing: bool,
     closed: bool,
 }
@@ -220,12 +224,14 @@ impl State {
             title: sco.title.clone(),
             course_url: format!("{course_base}{}", sco.launch),
             data: values.clone(),
-            over_limit: settings.over_limit,
+            behavior: settings.profile.behavior.clone(),
         };
         self.launches.push(Launch {
             sco: sco_id,
             attempt: number,
             asset,
+            save: settings.profile.behavior.save,
+            keep_without_suspend: settings.profile.behavior.keep_without_suspend,
             data: DataSnapshot {
                 values,
                 uncommitted: BTreeSet::new(),
@@ -235,6 +241,7 @@ impl State {
             last_heard: Instant::now(),
             initialized: false,
             finished: false,
+            saved: false,
             closing: false,
             closed: false,
         });
@@ -293,14 +300,20 @@ impl State {
         if call.returned == "true" {
             match call.function.as_str() {
                 "LMSInitialize" => launch.initialized = true,
-                "LMSCommit" | "LMSFinish" => {
-                    launch.finished |= call.function == "LMSFinish";
-                    launch.data.uncommitted.clear();
-                    if let Some(attempt) = self.attempts.get_mut(&launch.sco) {
-                        attempt.saved = launch.data.values.clone();
-                    }
-                }
+                "LMSFinish" => launch.finished = true,
                 _ => {}
+            }
+            let saves = match launch.save {
+                Save::Always => true,
+                Save::Commit => matches!(call.function.as_str(), "LMSCommit" | "LMSFinish"),
+                Save::Terminate => call.function == "LMSFinish",
+            };
+            if saves {
+                launch.saved = true;
+                launch.data.uncommitted.clear();
+                if let Some(attempt) = self.attempts.get_mut(&launch.sco) {
+                    attempt.saved = launch.data.values.clone();
+                }
             }
         }
         self.push(number, Record::Call(call));
@@ -340,16 +353,16 @@ impl State {
                 warnings.push(Warning::new(
                     "data-not-committed",
                     format!(
-                        "These values were set but never committed, so they are lost: {}.",
+                        "These values were set but never saved, so they are lost: {}.",
                         names.join(", ")
                     ),
                 ));
             }
         }
 
-        if launch.initialized {
+        if launch.initialized || launch.saved {
             if let Some(attempt) = self.attempts.get_mut(&launch.sco) {
-                attempt.settle();
+                attempt.settle(launch.keep_without_suspend);
             }
         }
         self.push(
@@ -377,8 +390,12 @@ impl State {
 impl Attempt {
     /// Applies the rules for the end of a launch: the session time joins the
     /// total, and only an exit of "suspend" makes the next entry "resume".
-    fn settle(&mut self) {
+    fn settle(&mut self, keep_without_suspend: bool) {
         let exit = self.saved.remove("cmi.core.exit").unwrap_or_default();
+        if exit != "suspend" && !keep_without_suspend {
+            self.saved.remove("cmi.suspend_data");
+            self.saved.remove("cmi.core.lesson_location");
+        }
         self.entry = if exit == "suspend" { "resume" } else { "" };
 
         let session_time = self.saved.remove("cmi.core.session_time");

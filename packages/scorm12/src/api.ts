@@ -1,5 +1,6 @@
+import type { Behavior } from "./behavior.ts";
 import { ERROR_STRINGS, type ErrorCode, isErrorCode, ScormError, type Warning } from "./errors.ts";
-import { DataModel, type OverLimit } from "./model.ts";
+import { DataModel } from "./model.ts";
 
 /** One call the course made, as sent to the call log. */
 export interface CallRecord {
@@ -20,7 +21,7 @@ export interface CallRecord {
 export interface EmulatorOptions {
   /** Every data-model value at launch, as prepared by the server. */
   data: Record<string, string>;
-  overLimit: OverLimit;
+  behavior: Behavior;
   onCall: (record: CallRecord) => void;
   now?: () => Date;
 }
@@ -42,7 +43,9 @@ type Effects = Pick<CallRecord, "warnings" | "notes" | "changes">;
 const noEffects = (): Effects => ({ warnings: [], notes: [], changes: {} });
 
 export function createScorm12Api(options: EmulatorOptions): Scorm12Api {
-  const model = new DataModel(options.data, options.overLimit);
+  const { behavior } = options;
+  const model = new DataModel(options.data, behavior);
+  const lenient = behavior.callOrder === "lenient";
   const now = options.now ?? (() => new Date());
   let state: "not initialized" | "running" | "finished" = "not initialized";
   let lastError: ErrorCode = "0";
@@ -83,7 +86,7 @@ export function createScorm12Api(options: EmulatorOptions): Scorm12Api {
   };
 
   const requireRunning = () => {
-    if (state === "running") return;
+    if (state === "running" || lenient) return;
     throw new ScormError(
       "301",
       state === "finished"
@@ -106,13 +109,13 @@ export function createScorm12Api(options: EmulatorOptions): Scorm12Api {
       notes.push(`The LMS set cmi.core.lesson_status to "${status}" because ${reason}.`);
     };
     const browsing = model.peek("cmi.core.lesson_mode") === "browse";
-    if (model.peek("cmi.core.lesson_status") === "not attempted") {
+    if (behavior.completeOnTerminate && model.peek("cmi.core.lesson_status") === "not attempted") {
       change(browsing ? "browsed" : "completed", "the course finished without setting a status");
     }
     const mastery = model.peek("cmi.student_data.mastery_score");
     const raw = model.peek("cmi.core.score.raw");
     const forCredit = model.peek("cmi.core.credit") === "credit" && !browsing;
-    if (forCredit && mastery !== "" && raw !== "" && Number.isFinite(Number(mastery))) {
+    if (behavior.scoreDecidesStatus && forCredit && mastery !== "" && raw !== "" && Number.isFinite(Number(mastery))) {
       const passed = Number(raw) >= Number(mastery);
       change(
         passed ? "passed" : "failed",
@@ -125,7 +128,7 @@ export function createScorm12Api(options: EmulatorOptions): Scorm12Api {
     LMSInitialize: (parameter) =>
       run("LMSInitialize", [parameter], "false", () => {
         requireEmpty(parameter);
-        if (state !== "not initialized") {
+        if (state !== "not initialized" && !lenient) {
           throw new ScormError(
             "101",
             state === "running"
@@ -159,8 +162,9 @@ export function createScorm12Api(options: EmulatorOptions): Scorm12Api {
         if (value === undefined || value === null) {
           throw new ScormError("201", `The course sent no value for ${name}.`);
         }
-        const { stored, warnings } = model.set(name, String(value));
+        const { stored, warnings, notes } = model.set(name, String(value));
         effects.changes[name] = stored;
+        effects.notes.push(...notes);
         effects.warnings.push(...warnings);
         return "true";
       }),

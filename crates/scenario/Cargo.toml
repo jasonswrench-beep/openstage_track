@@ -1,0 +1,17 @@
+[package]
+name = "openstage-scenario"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Runs learner sessions against a course for OpenStage Track and checks what the course reported"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+track-server = { path = "../track-server" }
+
+[dev-dependencies]
+tempfile = "3"
+ureq = { version = "3", default-features = false, features = ["json"] }

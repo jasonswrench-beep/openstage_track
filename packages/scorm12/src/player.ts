@@ -1,6 +1,6 @@
 import { createScorm12Api, type Scorm12Api } from "./api.ts";
+import type { Behavior } from "./behavior.ts";
 import { forwardShortcuts } from "./keys.ts";
-import type { OverLimit } from "./model.ts";
 import { Recorder } from "./recorder.ts";
 
 /**
@@ -20,7 +20,7 @@ interface Launch {
   title: string;
   courseUrl: string;
   data: Record<string, string>;
-  overLimit: OverLimit;
+  behavior: Behavior;
 }
 
 /** Browsers refuse `keepalive` bodies over 64 KB. */
@@ -47,7 +47,7 @@ async function start(frame: HTMLIFrameElement): Promise<void> {
   });
   window.API = createScorm12Api({
     data: launch.data,
-    overLimit: launch.overLimit,
+    behavior: launch.behavior,
     onCall: (record) => recorder.call(record),
   });
   window.addEventListener("pagehide", () => recorder.close());

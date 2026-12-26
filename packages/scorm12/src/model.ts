@@ -1,12 +1,10 @@
+import { type Behavior, cut, isIgnored, isUnsupported, lengthOf } from "./behavior.ts";
 import { ScormError, type Warning } from "./errors.ts";
 
 /**
  * The SCORM 1.2 data model, held as a flat map of full element names to string
  * values, for example "cmi.objectives.0.id" to "intro".
  */
-
-/** What to do when text is longer than the standard allows. */
-export type OverLimit = "warn" | "reject";
 
 type Access = "read-only" | "write-only" | "read-write";
 
@@ -23,9 +21,11 @@ interface Rule {
 }
 
 export interface SetResult {
-  /** The value as stored, which differs from the one passed when a set appends. */
+  /** The value as stored. It differs from the one passed when a set appends or is cut off or ignored. */
   stored: string;
   warnings: Warning[];
+  /** What this LMS did differently from the standard. */
+  notes: string[];
 }
 
 const DECIMAL = /^-?(\d+(\.\d*)?|\.\d+)$/;
@@ -175,11 +175,11 @@ const isGroup = (pattern: string) => CHILDREN.has(pattern) || ARRAYS.has(pattern
 
 export class DataModel {
   readonly #values: Map<string, string>;
-  readonly #overLimit: OverLimit;
+  readonly #behavior: Behavior;
 
-  constructor(initial: Record<string, string>, overLimit: OverLimit) {
+  constructor(initial: Record<string, string>, behavior: Behavior) {
     this.#values = new Map(Object.entries(initial));
-    this.#overLimit = overLimit;
+    this.#behavior = behavior;
   }
 
   /** Reads a value the way the LMS itself can, with no access rules. */
@@ -198,6 +198,7 @@ export class DataModel {
     if (keyword) return this.#getKeyword(name, base, pattern, keyword);
 
     const rule = findRule(name, pattern);
+    this.#checkSupport(name, pattern);
     if (rule.access === "write-only") {
       throw new ScormError("404", `${name} can be set but not read.`);
     }
@@ -212,6 +213,7 @@ export class DataModel {
       throw new ScormError("402", `${keyword} is a keyword and cannot be set.`);
     }
     const rule = findRule(name, toPattern(name));
+    this.#checkSupport(name, pattern);
     if (rule.access === "read-only") {
       throw new ScormError("403", `${name} is set by the LMS and cannot be changed by the course.`);
     }
@@ -228,15 +230,28 @@ export class DataModel {
       );
     }
 
-    const stored = rule.appends ? this.peek(name) + value : value;
-    const warnings =
-      rule.maxLength === undefined ? [] : this.#checkLength(name, stored, rule.maxLength);
+    const before = this.peek(name);
+    if (isIgnored(this.#behavior, pattern, before, value)) {
+      const note = `The LMS answered "true" but kept ${name} at "${before}", as this profile says.`;
+      return { stored: before, warnings: [], notes: [note] };
+    }
+    const wanted = rule.appends ? before + value : value;
+    const max = this.#behavior.limits[pattern] ?? rule.maxLength;
+    const { stored, warnings } =
+      max === undefined ? { stored: wanted, warnings: [] } : this.#limitLength(name, wanted, max, max === rule.maxLength);
     this.#values.set(name, stored);
-    return { stored, warnings };
+    return { stored, warnings, notes: [] };
+  }
+
+  #checkSupport(name: string, pattern: string): void {
+    if (isUnsupported(this.#behavior, pattern)) {
+      throw new ScormError("401", `This LMS does not support ${name}.`);
+    }
   }
 
   #getKeyword(name: string, base: string, pattern: string, keyword: string): string {
     if (!ELEMENTS.has(pattern) && !isGroup(pattern)) throw unknownElement(name);
+    this.#checkSupport(name, pattern);
     if (keyword === "_version") {
       if (base === "cmi") return "3.4";
       throw unknownElement(name);
@@ -245,7 +260,8 @@ export class DataModel {
     if (keyword === "_children") {
       const children = CHILDREN.get(pattern);
       if (children === undefined) throw new ScormError("202", `${base} has no child elements.`);
-      return children;
+      const supported = (child: string) => !isUnsupported(this.#behavior, `${pattern}.${child}`);
+      return children.split(",").filter(supported).join(",");
     }
     if (!ARRAYS.has(pattern)) throw new ScormError("203", `${base} is not an array.`);
     return String(this.#count(base));
@@ -279,29 +295,32 @@ export class DataModel {
     });
   }
 
-  #checkLength(name: string, value: string, max: number): Warning[] {
-    if (value.length > max) {
-      const problem = `${name} is ${value.length} characters. The SCORM 1.2 limit is ${max}`;
-      if (this.#overLimit === "reject") {
+  #limitLength(name: string, value: string, max: number, standard: boolean): { stored: string; warnings: Warning[] } {
+    const behavior = this.#behavior;
+    const length = lengthOf(behavior, value);
+    const limit = standard ? "The SCORM 1.2 limit is" : "This LMS's limit is";
+    if (length > max) {
+      const problem = `${name} is ${length} ${behavior.lengthIn}. ${limit} ${max}`;
+      if (behavior.overLimit === "reject") {
         throw new ScormError("405", `${problem}.`, "value-too-long");
       }
-      const message = `${problem}, so a strict LMS would refuse it or cut it off.`;
-      return [{ code: "value-too-long", message }];
+      const cutOff = behavior.overLimit === "truncate";
+      const message = cutOff
+        ? `${problem}, so the LMS cut off the rest without telling the course.`
+        : `${problem}, so a strict LMS would refuse it or cut it off.`;
+      return { stored: cutOff ? cut(behavior, value, max) : value, warnings: [{ code: "value-too-long", message }] };
     }
-    const bytes = new TextEncoder().encode(value).length;
+    const near = (message: string) => ({ stored: value, warnings: [{ code: "value-near-limit" as const, message }] });
+    const bytes = lengthOf({ ...behavior, lengthIn: "bytes" }, value);
     if (bytes > max) {
-      return [
-        {
-          code: "value-near-limit",
-          message: `${name} is within ${max} characters but takes ${bytes} bytes, so an LMS that counts bytes would refuse it or cut it off.`,
-        },
-      ];
+      return near(
+        `${name} is within ${max} characters but takes ${bytes} bytes, so an LMS that counts bytes would refuse it or cut it off.`,
+      );
     }
-    if (value.length >= max * 0.9) {
-      const message = `${name} is ${value.length} characters, close to the SCORM 1.2 limit of ${max}.`;
-      return [{ code: "value-near-limit", message }];
+    if (length >= max * 0.9) {
+      return near(`${name} is ${length} ${behavior.lengthIn}, close to ${standard ? "the SCORM 1.2" : "this LMS's"} limit of ${max}.`);
     }
-    return [];
+    return { stored: value, warnings: [] };
   }
 }
 
