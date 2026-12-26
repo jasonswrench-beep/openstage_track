@@ -80,8 +80,11 @@ final class Track {
     AXUIElementSetMessagingTimeout(root, 5)
   }
 
+  /// Its windows, without the menu bar.
+  func windows() -> [AXUIElement] { attribute(root, kAXWindowsAttribute) as? [AXUIElement] ?? [] }
+
   /// The element with this id in Track's page.
-  func find(_ id: String) -> AXUIElement? { all(root).first { text($0, "AXDOMIdentifier") == id } }
+  func find(_ id: String) -> AXUIElement? { windows().flatMap { all($0) }.first { text($0, "AXDOMIdentifier") == id } }
 
   func get(_ id: String) throws -> AXUIElement { try waitFor("the element \(id)") { find(id) } }
 
@@ -125,8 +128,8 @@ final class Track {
   /// Presses a button of a message box that a course shows.
   func answer(_ message: String, with button: String) throws {
     let box = try waitFor("a message box that says: \(message)") {
-      (attribute(root, kAXWindowsAttribute) as? [AXUIElement] ?? []).first { window in
-        text(window, "AXDOMIdentifier").isEmpty && find(button: button, in: window) != nil && words(window).contains(message)
+      windows().first { window in
+        find(button: button, in: window) != nil && words(window).contains(message)
       }
     }
     print("ok: a message box says: \(message)")
@@ -139,7 +142,7 @@ final class Track {
 
   /// Opens the first lesson by keyboard.
   func playByKeyboard() throws {
-    _ = try waitFor("a package to open", seconds: 60) { says("tree").contains(".zip") ? true : nil }
+    _ = try waitFor("a package to open", seconds: 60) { says("pane-tree").contains(".zip") ? true : nil }
     toFront()
     press("1", .maskCommand)
     try focusIs(in: "pane-tree", after: "Command and 1")
@@ -234,6 +237,7 @@ guard AXIsProcessTrusted() else {
   print("This needs the Accessibility permission.")
   exit(1)
 }
+var failed = false
 for (name, course, checks) in [("simple", simpleCourse, simple), ("browser-features", browserCourse, browserFeatures)] {
   var track: Track?
   do {
@@ -244,10 +248,11 @@ for (name, course, checks) in [("simple", simpleCourse, simple), ("browser-featu
     print("FAILED: \(error)")
     picture("failed-\(name)")
     if let track {
-      print("The window says:", words(track.root).prefix(6000))
+      print("The window says:", track.windows().map(words).joined(separator: "\n").prefix(6000))
       if track.process.isRunning { track.process.terminate() }
     }
-    exit(1)
+    failed = true
   }
 }
+if failed { exit(1) }
 print("The Mac program opens packages, plays them, runs a scenario, keeps courses apart, and cleans up.")
