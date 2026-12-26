@@ -139,17 +139,14 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     say(`${opened.name} is open. ${findings.length === 1 ? "1 problem" : `${findings.length || "No"} problems`} found.`);
   };
 
-  const open = async (choose: "choose_package" | "chosen_package") => {
+  /** Opens the package that `choose` names, unless it names none. */
+  const open = async (choose: () => Promise<string | null>) => {
     if (openButton.disabled) return;
-    if (!isTauri()) {
-      complain("Packages can be opened only in the OpenStage Track program, not in a browser.");
-      return;
-    }
     const hadFocus = document.activeElement === openButton;
     openButton.disabled = true;
     complain("");
     try {
-      const name = await invoke<string | null>(choose);
+      const name = await choose();
       if (name === null) return;
       openButton.textContent = "Opening…";
       say(`Opening ${name}.`);
@@ -162,12 +159,16 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
       if (hadFocus && document.activeElement === document.body) openButton.focus();
     }
   };
+  const chooseAndOpen = () => {
+    if (isTauri()) void open(() => invoke("choose_package"));
+    else complain("Packages can be opened only in the OpenStage Track program, not in a browser.");
+  };
 
-  openButton.addEventListener("click", () => void open("choose_package"));
+  openButton.addEventListener("click", chooseAndOpen);
   document.addEventListener("keydown", (event) => {
     if (event.key.toLowerCase() !== "o" || !event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
     event.preventDefault();
-    if (!document.querySelector("dialog[open]")) void open("choose_package");
+    if (!document.querySelector("dialog[open]")) chooseAndOpen();
   });
 
   startOver.addEventListener("click", () => {
@@ -191,6 +192,10 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   for (const kind of ["dragover", "drop"]) document.addEventListener(kind, (event) => event.preventDefault());
 
   if (isTauri()) {
-    void listen("course-changed", () => void update()).then(() => open("chosen_package"));
+    void listen("course-changed", () => void update());
+    // The program may have been started with a package. Asked first, so that Open package is never held up by the answer.
+    void invoke<string | null>("chosen_package").then((name) => {
+      if (name !== null) void open(async () => name);
+    });
   }
 }

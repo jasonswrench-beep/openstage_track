@@ -62,6 +62,8 @@ export class Bridge {
   }
 
   #ask(command: string, args: Record<string, unknown>): Promise<{ ok?: unknown; error?: string }> {
+    // The page can still ask for news of the last calls while a test ends.
+    if (this.#process.stdin!.writableEnded) return Promise.resolve({ error: "the test has ended" });
     if (command === "choose_package") {
       if (this.choice === null) return Promise.resolve({ ok: null });
       args = { path: this.choice };
