@@ -42,6 +42,8 @@ pub struct Sco {
     pub max_time_allowed: Option<String>,
     pub time_limit_action: Option<String>,
     pub data_from_lms: Option<String>,
+    /// The manifest calls it an asset: a plain file that makes no API calls.
+    pub asset: bool,
 }
 
 impl Sco {

@@ -1,4 +1,5 @@
 import { createScorm12Api, type Scorm12Api } from "./api.ts";
+import { forwardShortcuts } from "./keys.ts";
 import type { OverLimit } from "./model.ts";
 import { Recorder } from "./recorder.ts";
 
@@ -54,6 +55,8 @@ async function start(frame: HTMLIFrameElement): Promise<void> {
   frame.title = launch.title;
   frame.src = launch.courseUrl;
 }
+
+if (window.parent !== window) forwardShortcuts(window);
 
 const frame = document.querySelector("iframe");
 const problem = document.querySelector<HTMLElement>("[role=alert]");

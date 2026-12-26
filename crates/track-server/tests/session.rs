@@ -177,6 +177,16 @@ fn a_launch_that_never_initializes_does_not_use_up_the_first_entry() {
 }
 
 #[test]
+fn an_asset_need_not_call_the_api() {
+    let bench = Bench::new();
+    let mut asset = Sco::new("a", "handout.html");
+    asset.asset = true;
+    let page = Page::load(&bench.server.launch(asset).unwrap());
+    page.send(json!([closing(1)]));
+    assert_eq!(bench.closing(&page), (false, vec![]));
+}
+
+#[test]
 fn a_new_attempt_starts_over_once() {
     let bench = Bench::new();
     let sco = || Sco::new("a", "index.html");

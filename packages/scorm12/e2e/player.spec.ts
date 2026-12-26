@@ -1,6 +1,8 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
@@ -146,5 +148,75 @@ test("closing the window without LMSFinish is reported", async ({ context }) => 
     "finish-missing",
     "data-not-committed",
   ]);
+  await track.stop();
+});
+
+test("shortcut keys reach the window around the player", async ({ page }) => {
+  const track = new Track();
+  const url = await track.read();
+  const html = (body: string) => ({ contentType: "text/html", body });
+  /** Presses keys in a field, then checks which ones the window heard about. */
+  const press = async (selector: string, keys: string[], heard: string[]) => {
+    const course = page.frameLocator("iframe").frameLocator("iframe");
+    const field = selector.startsWith("inner ")
+      ? course.frameLocator("iframe").locator(selector.slice(6))
+      : course.locator(selector);
+    await field.focus();
+    for (const key of keys) await page.keyboard.press(key);
+    const received = () => page.evaluate(() => (window as unknown as { keys: string[] }).keys);
+    await expect.poll(received).toEqual(heard.map((key) => `openstage-track:key ${key}`));
+    await page.evaluate(() => (window as unknown as { keys: string[] }).keys.splice(0));
+  };
+
+  // The course: a page with a nested frame, each of which can move to a new page.
+  await page.route("**/course/index.html", (route) =>
+    route.fulfill(
+      html(`<input id="one"><iframe src="inner.html"></iframe>
+        <script>onkeydown = (e) => { if (e.key === "F1") e.preventDefault(); }</script>
+        <button onclick="location = 'next.html'">Next</button>`),
+    ),
+  );
+  await page.route("**/course/inner.html", (route) =>
+    route.fulfill(html(`<input id="two"><a href="inner2.html">More</a>`)),
+  );
+  await page.route("**/course/inner2.html", (route) =>
+    route.fulfill(html(`<input id="three">`)),
+  );
+  // Never finishes loading, because its image never arrives.
+  await page.route("**/course/slow.png", () => {});
+  await page.route("**/course/next.html", (route) =>
+    route.fulfill(html(`<input id="four"><img src="slow.png">`)),
+  );
+
+  // The window has another origin than the player, as in the app. It needs a real
+  // server, because Chrome keeps intercepted pages away from local addresses.
+  const windowServer = createServer((_request, response) => {
+    response.setHeader("Content-Type", "text/html");
+    response.end(`<script>
+        const keys = [];
+        window.keys = keys;
+        addEventListener("message", ({ data }) => keys.push(
+          [data.type, data.ctrlKey && "Ctrl", data.shiftKey && "Shift", data.key].filter(Boolean).join(" ")));
+      </script>
+      <iframe src="${url}" sandbox="allow-scripts allow-same-origin"></iframe>`);
+  }).listen(0, "127.0.0.1");
+  await once(windowServer, "listening");
+  const { port } = windowServer.address() as AddressInfo;
+  await page.goto(`http://127.0.0.1:${port}/`);
+
+  const course = page.frameLocator("iframe").frameLocator("iframe");
+  const ignored = ["a", "F5", "Shift+F1", "Control+5", "Alt+1"];
+  // The course uses F1 itself, so the window does not hear about it.
+  await press(
+    "#one",
+    ["F6", "Shift+F6", "F1", "Control+1", "Control+4", ...ignored],
+    ["F6", "Shift F6", "Ctrl 1", "Ctrl 4"],
+  );
+  await press("inner #two", ["F1", "F6"], ["F1", "F6"]);
+  await course.frameLocator("iframe").getByText("More").click();
+  await press("inner #three", ["F6"], ["F6"]);
+  await course.getByText("Next").click();
+  await press("#four", ["F6"], ["F6"]);
+  windowServer.close();
   await track.stop();
 });

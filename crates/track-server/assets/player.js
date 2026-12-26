@@ -421,6 +421,43 @@
     }
   }
 
+  // src/keys.ts
+  function isWindowShortcut(event) {
+    if (event.altKey || event.metaKey) return false;
+    if (event.ctrlKey) return !event.shiftKey && /^[1-4]$/.test(event.key);
+    return event.key === "F6" || event.key === "F1" && !event.shiftKey;
+  }
+  function forwardShortcuts(page) {
+    const pass = (event) => {
+      if (event.defaultPrevented || !isWindowShortcut(event)) return;
+      event.preventDefault();
+      const { key, shiftKey, ctrlKey } = event;
+      const message = { type: "openstage-track:key", key, shiftKey, ctrlKey };
+      page.parent.postMessage(message, "*");
+    };
+    const onKey = (event) => {
+      event.currentTarget?.removeEventListener("keydown", pass);
+      event.currentTarget?.addEventListener("keydown", pass);
+    };
+    const visit = () => watch(page);
+    const visitNext = () => page.setTimeout(visit);
+    const watch = (target) => {
+      try {
+        target.addEventListener("keydown", onKey, true);
+        target.addEventListener("blur", visit);
+        target.addEventListener("pagehide", visitNext);
+        target.document.addEventListener("load", visit, true);
+      } catch {
+        return;
+      }
+      for (let index = 0; index < target.length; index += 1) {
+        const frame2 = target[index];
+        if (frame2) watch(frame2);
+      }
+    };
+    watch(page);
+  }
+
   // src/recorder.ts
   var _send, _retryDelay, _unconfirmed, _nextSeq, _sending, _closing, _Recorder_instances, add_fn, pump_fn, sendLast_fn;
   var Recorder = class {
@@ -508,6 +545,7 @@
     frame2.title = launch.title;
     frame2.src = launch.courseUrl;
   }
+  if (window.parent !== window) forwardShortcuts(window);
   var frame = document.querySelector("iframe");
   var problem = document.querySelector("[role=alert]");
   if (frame && problem) {

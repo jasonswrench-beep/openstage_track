@@ -71,6 +71,7 @@ impl Attempt {
 struct Launch {
     sco: String,
     attempt: u32,
+    asset: bool,
     data: DataSnapshot,
     next_seq: u64,
     /// Messages that arrived ahead of an earlier one.
@@ -213,6 +214,7 @@ impl State {
         values.insert("cmi.core.entry".into(), attempt.entry.into());
 
         let (sco_id, number, entry) = (sco.id.clone(), attempt.number, attempt.entry);
+        let asset = sco.asset;
         let info = LaunchInfo {
             launch: self.launches.len() + 1,
             title: sco.title.clone(),
@@ -223,6 +225,7 @@ impl State {
         self.launches.push(Launch {
             sco: sco_id,
             attempt: number,
+            asset,
             data: DataSnapshot {
                 values,
                 uncommitted: BTreeSet::new(),
@@ -321,10 +324,12 @@ impl State {
         launch.closed = true;
         let finished = launch.finished;
         if !launch.initialized {
-            warnings.push(Warning::new(
-                "initialize-missing",
-                "The course never called LMSInitialize successfully.",
-            ));
+            if !launch.asset {
+                warnings.push(Warning::new(
+                    "initialize-missing",
+                    "The course never called LMSInitialize successfully.",
+                ));
+            }
         } else if !finished {
             warnings.push(Warning::new(
                 "finish-missing",

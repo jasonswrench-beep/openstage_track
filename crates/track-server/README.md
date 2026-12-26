@@ -27,6 +27,11 @@ server.data();               // current data-model values
 - Text in the log comes from the course. Show it as text, never as HTML, and do not
   give the course view access to Tauri commands.
 
+When the player page is shown in a frame, it passes the window's shortcut keys (F6,
+Shift+F6, F1 and Ctrl+1 to Ctrl+4) to the page around it with `postMessage`, unless the
+course uses them itself. The message is `KeyMessage` in `packages/scorm12/src/keys.ts`.
+A sandboxed frame needs at least `allow-scripts allow-same-origin`.
+
 To try a package without the window:
 
 ```
@@ -49,7 +54,7 @@ Log entries carry `warnings`, each with a stable `code`:
 | `value-too-long` | Text is over the SCORM 1.2 limit. By default it is kept, so the test can go on. `OverLimit::Reject` answers with error 405 instead. |
 | `value-near-limit` | Text is at 90% of the limit or more, or over it when counted in bytes. |
 | `value-out-of-range` | A number is outside its range. The call is refused with error 405. |
-| `initialize-missing` | The page closed and `LMSInitialize` never succeeded. |
+| `initialize-missing` | The page closed and `LMSInitialize` never succeeded. Not reported when `Sco::asset` is set. |
 | `finish-missing` | The page closed without `LMSFinish`. |
 | `data-not-committed` | Values were set but not committed before the page closed, so they are lost. |
 | `calls-missing` | Some calls made while the page closed never arrived. |
