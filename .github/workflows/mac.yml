@@ -45,8 +45,10 @@ jobs:
           done
           ditto -c -k --keepParent "OpenStage Track.app" "$GITHUB_WORKSPACE/OpenStage-Track-mac-test.zip"
       - name: Open the program and play courses in it
+        timeout-minutes: 8
         run: tests/app/mac/check.sh "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app"
       - name: Test a package with the command-line runner
+        timeout-minutes: 6
         if: success() || failure()
         run: npm run test:app:runner -- "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app/Contents/MacOS/openstage-track-cli"
       - name: Keep the program
