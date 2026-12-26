@@ -24,6 +24,18 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:ui
 
+  rust:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: cargo fmt --check
+      # Tauri reads the built page while compiling; an empty folder is enough for this.
+      - run: mkdir ../dist
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
   windows:
     runs-on: windows-latest
     steps:
@@ -32,14 +44,19 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: cargo fmt --check
-        working-directory: src-tauri
       - name: Build the program
         run: npm run tauri build -- --no-bundle -- --locked
-      - run: cargo clippy --release --locked --all-targets -- -D warnings
-        working-directory: src-tauri
+      # WebView2 takes no debugging port from a program's own environment here, because the runner is an administrator.
+      - name: Let the check watch the window
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name 'openstage-track.exe' -Value '--remote-debugging-port=9333' -PropertyType String -Force | Out-Null
       - name: Open the program and check its window
         run: npm run test:app -- src-tauri/target/release/openstage-track.exe
+        env:
+          TRACK_CHECK_BY_POLICY: "1"
       - name: Keep the program and pictures of its window
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
