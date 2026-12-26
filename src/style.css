@@ -320,6 +320,19 @@ td {
   overflow-wrap: normal;
 }
 
+/* Without fixed columns, the longest element name leaves the values no room. */
+#data table {
+  table-layout: fixed;
+}
+
+#data thead th:first-child {
+  width: 58%;
+}
+
+#data tbody th {
+  overflow-wrap: anywhere;
+}
+
 #log td {
   font-variant-numeric: tabular-nums;
 }
