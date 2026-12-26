@@ -55,6 +55,8 @@ export interface CourseView {
   showStage(url: string | null, title: string): void;
   complain(text: string): void;
   say(text: string): void;
+  /** Shows and announces that something was saved. */
+  saved(text: string): void;
 }
 
 /** Opens packages and plays their lessons. `onKey` gets the key presses that the course passes back to the window. */
@@ -238,6 +240,8 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
       openButton.textContent = "Opening…";
       say(`Opening ${name}.`);
       show(await invoke<OpenedPackage>("open_package"));
+      // So that the next key press goes somewhere that can be seen.
+      if (!hadFocus && document.activeElement === document.body) (tree.querySelector<HTMLElement>('[tabindex="0"]') ?? tree).focus();
     } catch (error) {
       complain(`The package could not be opened: ${error}`);
     } finally {
@@ -321,5 +325,6 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     },
     complain,
     say,
+    saved,
   };
 }

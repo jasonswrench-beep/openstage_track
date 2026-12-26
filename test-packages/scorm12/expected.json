@@ -189,6 +189,24 @@
       "launches": null
     },
     {
+      "package": "broken/published-for-web.zip",
+      "about": "A course published for the web, in a folder, with no manifest.",
+      "inspection": [
+        { "code": "manifest-missing", "subject": "imsmanifest.xml", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/zip-in-a-zip.zip",
+      "about": "The real package is a zip inside this zip.",
+      "inspection": [
+        { "code": "manifest-missing", "subject": "imsmanifest.xml", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
       "package": "broken/manifest-in-subfolder.zip",
       "about": "The whole course sits one folder down.",
       "inspection": [

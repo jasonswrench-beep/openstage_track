@@ -153,7 +153,7 @@ test("everything works by keyboard, also from inside the course", async ({ page,
   bridge.choice = join(packages, "good/single-sco.zip");
   await page.keyboard.press("Control+o");
   await expect(page.getByRole("tree")).toBeVisible();
-  await page.keyboard.press("Control+1");
+  await expect(page.getByRole("treeitem").first()).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(lines(page)).toHaveCount(8);

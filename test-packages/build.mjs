@@ -302,6 +302,9 @@ const BROKEN = {
 
   // Manifest
   "manifest-missing": () => zip(remove(baseline(), "imsmanifest.xml")),
+  "published-for-web": () => zip(Object.fromEntries(
+    Object.entries(remove(baseline(), "imsmanifest.xml")).map(([path, content]) => [`Lesson output/${path}`, content]))),
+  "zip-in-a-zip": () => zip({ "To upload/course.zip": zip(baseline()) }),
   "manifest-in-subfolder": () => zip(nested()),
   "manifest-wrong-case": () => zip(rename(baseline(), "imsmanifest.xml", "IMSManifest.xml")),
   "manifest-malformed": () => zip(editManifest("<title>Lesson 1</title>", "<title>Lesson 1")),

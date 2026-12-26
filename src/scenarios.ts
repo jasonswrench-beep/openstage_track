@@ -134,6 +134,7 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
 
   const start = async (again: boolean) => {
     course.complain("");
+    course.saved("");
     profiles.open = false;
     try {
       await invoke("run_scenario", { item: Number(lesson.value), scenario: scenario.value, profiles: chosenProfiles(), replay: again });
@@ -173,7 +174,7 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
       if (!saved) return;
       await loadLibrary();
       dialog.close();
-      course.say("The scenario was saved and added to the list.");
+      course.saved("✓ The scenario was saved and added to the list of scenarios.");
     } catch (error) {
       byId("results-notice").textContent = `The scenario was not saved. ${error}`;
     }

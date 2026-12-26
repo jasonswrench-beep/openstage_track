@@ -141,12 +141,54 @@ pub(crate) fn find(package: &Package, name: &str, report: &mut Report) -> Option
             None,
             None,
             Some(name),
-            format!(
-                "The package has no {NAME}, cmi5.xml or tincan.xml, so an LMS can't import it."
-            ),
+            without_manifest(package),
         ),
     }
     nested
+}
+
+/// Says what a zip with no manifest anywhere seems to be, and what to do with it.
+fn without_manifest(package: &Package) -> String {
+    let depth = |path: &str| path.matches('/').count();
+    let is = |path: &str, endings: &[&str]| {
+        path.rsplit_once('.')
+            .is_some_and(|(_, ending)| endings.contains(&ending.to_ascii_lowercase().as_str()))
+    };
+    // Macs add a folder of hidden copies, which look like zips and pages by name.
+    let files = || {
+        package
+            .paths()
+            .filter(|path| !path.starts_with("__MACOSX/"))
+    };
+    let page = files()
+        .filter(|path| is(path, &["html", "htm"]))
+        .map(depth)
+        .min();
+    // A zip further down than the pages is something for learners to download.
+    let inner: Vec<_> = files()
+        .filter(|path| is(path, &["zip"]) && page.is_none_or(|page| depth(path) < page))
+        .collect();
+    let needs = format!("An LMS needs {NAME}, cmi5.xml or tincan.xml, and this zip has none.");
+    match (inner.as_slice(), page) {
+        ([one], _) => format!(
+            "This zip has another zip inside, \"{one}\", which is probably the course. {needs} \
+             Unpack this zip once, then open the inner zip in Track."
+        ),
+        ([first, ..], _) => format!(
+            "This zip has {} other zips inside, such as \"{first}\". {needs} If they are courses, \
+             unpack this zip once, then open each inner zip in Track.",
+            inner.len()
+        ),
+        ([], Some(_)) => format!(
+            "This looks like a course published for the web, not for an LMS. {needs} In your \
+             authoring tool, publish the course again for an LMS, for example as SCORM 1.2, and \
+             open the zip that it makes."
+        ),
+        ([], None) => format!(
+            "This doesn't look like a course, because it has no web pages. {needs} Open the zip \
+             that your authoring tool makes when it publishes a course for an LMS."
+        ),
+    }
 }
 
 /// Decodes the manifest from its byte order mark or XML declaration.

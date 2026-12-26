@@ -212,6 +212,23 @@ fn finds_one_missing_file() {
 }
 
 #[test]
+fn a_zip_without_a_manifest_says_what_it_seems_to_be() {
+    let message = |names: &[&str]| {
+        let entries: Vec<_> = names.iter().map(|name| (*name, b"x".as_slice())).collect();
+        let report = Fixture::new(&entries).inspect();
+        assert_eq!(codes(&report), [Code::ManifestMissing]);
+        report.findings[0].message.clone()
+    };
+    let web = "published for the web";
+    assert!(message(&["Course/start.html", "Course/files/a.js"]).contains(web));
+    // A zip that learners download from the course is not the course.
+    assert!(message(&["start.HTM", "files/handout.zip"]).contains(web));
+    assert!(message(&["Out/course.zip", "read me.txt"]).contains("\"Out/course.zip\""));
+    assert!(message(&["a.zip", "b.zip", "__MACOSX/._a.zip"]).contains("2 other zips"));
+    assert!(message(&["notes.txt"]).contains("doesn't look like a course"));
+}
+
+#[test]
 fn a_launch_file_named_twice_is_one_finding() {
     let missing = MANIFEST.replace("index.html", "start.html");
     let report = Fixture::with_manifest(missing).inspect();

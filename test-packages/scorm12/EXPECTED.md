@@ -25,6 +25,8 @@ Written from [expected.json](expected.json) by `build.mjs`. Edit that file, not 
 | [zip-unsafe-path](broken/zip-unsafe-path.zip) | An extra entry that would unpack outside the package folder. | `zip-unsafe-path` (../outside.html) | not played |
 | [zip-backslash-path](broken/zip-backslash-path.zip) | A zip entry that uses a backslash as the folder separator. | `path-illegal-character` (extras\handout.html) | not played |
 | [manifest-missing](broken/manifest-missing.zip) | There is no `imsmanifest.xml` anywhere. | `manifest-missing` (imsmanifest.xml) | not played |
+| [published-for-web](broken/published-for-web.zip) | A course published for the web, in a folder, with no manifest. | `manifest-missing` (imsmanifest.xml) | not played |
+| [zip-in-a-zip](broken/zip-in-a-zip.zip) | The real package is a zip inside this zip. | `manifest-missing` (imsmanifest.xml) | not played |
 | [manifest-in-subfolder](broken/manifest-in-subfolder.zip) | The whole course sits one folder down. | `manifest-not-at-root` (course/imsmanifest.xml) | not played |
 | [manifest-wrong-case](broken/manifest-wrong-case.zip) | The manifest is named `IMSManifest.xml`. | `file-case-mismatch` (IMSManifest.xml) | not played |
 | [manifest-malformed](broken/manifest-malformed.zip) | A `<title>` is never closed. The parser notices at the next closing tag. | `manifest-malformed` at imsmanifest.xml line 14 | not played |

@@ -403,7 +403,14 @@ fn attempts(report: &Report, blocks: &mut Vec<Block>) {
         blocks.push(heading(
             3,
             format!("{}, attempt {}", attempt.lesson.title, attempt.number),
-            Some(mark(attempt.outcome, "Not checked")),
+            // "Passed" beside the learner's own status would read as that status.
+            Some(match attempt.outcome {
+                Outcome::Pass => Mark {
+                    tone: Tone::Good,
+                    word: "No problems",
+                },
+                outcome => mark(outcome, "Not checked"),
+            }),
         ));
         blocks.push(Block::Facts {
             rows: attempt_facts(attempt),

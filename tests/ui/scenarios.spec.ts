@@ -201,6 +201,7 @@ test("a recorded scenario can be saved and then runs by itself", async ({ page, 
   bridge.choice = join(folder, "saved.json");
   await results(page).getByRole("button", { name: "Save scenario with my clicks" }).click();
   await expect(results(page)).toBeHidden();
+  await expect(page.locator("#saved")).toHaveText("✓ The scenario was saved and added to the list of scenarios.");
   const saved = JSON.parse(readFileSync(bridge.choice, "utf8"));
   const { actions } = saved.steps.find((step: { do: string }) => step.do === "learner");
   expect(actions).toContainEqual({ do: "click", target: expect.stringContaining("button"), label: "Next" });
