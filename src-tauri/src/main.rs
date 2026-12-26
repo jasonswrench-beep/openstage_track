@@ -3,7 +3,8 @@
 
 use std::path::Path;
 
-use openstage_open_course::{Opened, Track, Update};
+use openstage_open_course::{Added, Library, Opened, RunStatus, Track, Update};
+use openstage_scenario::RunResult;
 use tauri::webview::NewWindowResponse;
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewWindow, WebviewWindowBuilder,
@@ -53,13 +54,92 @@ fn play(track: State<Track>, item: usize, new_attempt: bool) -> Result<String, S
 }
 
 #[tauri::command(async)]
-fn course_update(track: State<Track>, first: usize) -> Update {
-    track.update(first)
+fn course_update(track: State<Track>, source: u64, first: usize) -> Update {
+    track.update(source, first)
 }
 
 #[tauri::command(async)]
 fn end_course(track: State<Track>) {
     track.end();
+}
+
+// Scenarios and LMS profiles.
+
+#[tauri::command(async)]
+fn scenario_library(track: State<Track>) -> Library {
+    track.library()
+}
+
+/// Asks for a scenario or profile file. Returns nothing if the person cancels.
+#[tauri::command(async)]
+fn add_scenario_file(window: WebviewWindow, track: State<Track>) -> Result<Option<Added>, String> {
+    let file = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Add a scenario or LMS profile")
+        .add_filter("Scenario or LMS profile", &["json"])
+        .blocking_pick_file();
+    let Some(file) = file else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    track.add_file(path).map(Some)
+}
+
+#[tauri::command(async)]
+fn run_scenario(
+    track: State<Track>,
+    item: usize,
+    scenario: String,
+    profiles: Vec<String>,
+    replay: bool,
+) -> Result<(), String> {
+    track.run_scenario(item, &scenario, &profiles, replay)
+}
+
+#[tauri::command(async)]
+fn scenario_status(track: State<Track>) -> RunStatus {
+    track.scenario_status()
+}
+
+#[tauri::command(async)]
+fn scenario_results(track: State<Track>) -> Vec<RunResult> {
+    track.latest_results()
+}
+
+#[tauri::command(async)]
+fn learner_done(track: State<Track>) {
+    track.learner_done();
+}
+
+#[tauri::command(async)]
+fn stop_scenario(track: State<Track>) {
+    track.stop_scenario();
+}
+
+/// Asks where to save a recorded scenario. Returns whether it was saved.
+#[tauri::command(async)]
+fn save_scenario(
+    window: WebviewWindow,
+    track: State<Track>,
+    item: usize,
+    scenario: String,
+) -> Result<bool, String> {
+    let file = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Save the scenario with what you did")
+        .set_file_name(format!("{scenario}-recorded.json"))
+        .add_filter("Scenario", &["json"])
+        .blocking_save_file();
+    let Some(file) = file else {
+        return Ok(false);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    track.save_recording(item, &scenario, &path)?;
+    Ok(true)
 }
 
 /// Asks where to save the report on the open package, and saves it. Returns the file's name, or nothing if the person
@@ -124,9 +204,21 @@ fn main() {
             play,
             course_update,
             end_course,
+            scenario_library,
+            add_scenario_file,
+            run_scenario,
+            scenario_status,
+            scenario_results,
+            learner_done,
+            stop_scenario,
+            save_scenario,
             save_report
         ])
         .setup(|app| {
+            if let Ok(folder) = app.path().app_config_dir() {
+                app.state::<Track>()
+                    .remember_files_in(folder.join("scenario-files.json"));
+            }
             let config = &app.config().app.windows[0];
             WebviewWindowBuilder::from_config(app, config)?
                 .on_navigation(may_navigate)

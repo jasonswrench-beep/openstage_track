@@ -370,8 +370,16 @@ fn step(step: &StepResult) -> Item {
             detail.push(format!("Actual: {}.", value(actual)));
         }
     }
+    // A step that was reached but doesn't fit this lesson gives its reason.
+    let reason = (step.actual.as_ref()).filter(|_| step.outcome == StepOutcome::Skipped);
+    detail.extend(reason.cloned());
+    let skipped = if reason.is_some() {
+        "Does not apply"
+    } else {
+        "Skipped"
+    };
     Item {
-        mark: mark(outcome, "Skipped"),
+        mark: mark(outcome, skipped),
         text: step.text.clone(),
         detail: (!detail.is_empty()).then(|| detail.join(" ")),
         items: Vec::new(),

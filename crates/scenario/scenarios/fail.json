@@ -1,0 +1,96 @@
+{
+  "id": "fail",
+  "name": "Finish with a fail",
+  "description": "The learner finishes with a score that is too low.",
+  "steps": [
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "learner",
+      "instructions": "Finish the lesson, but answer its test wrong so that you fail."
+    },
+    {
+      "do": "close"
+    },
+    {
+      "do": "check",
+      "name": "The course says goodbye to the LMS when it closes",
+      "that": {
+        "notWarned": [
+          "finish-missing"
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "Nothing the course reported is lost",
+      "that": {
+        "notWarned": [
+          "data-not-committed",
+          "calls-missing"
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "The lesson does not count as passed",
+      "that": {
+        "value": {
+          "element": "success",
+          "noneOf": [
+            "passed"
+          ]
+        }
+      }
+    },
+    {
+      "do": "check",
+      "name": "The lesson counts as failed",
+      "that": {
+        "value": {
+          "element": "success",
+          "is": "failed"
+        }
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "check",
+      "name": "The course reports a score",
+      "that": {
+        "value": {
+          "element": "score",
+          "empty": false
+        }
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "check",
+      "name": "The score is below the mastery score",
+      "that": {
+        "value": {
+          "element": "score",
+          "below": "masteryScore"
+        }
+      },
+      "onlyIf": {
+        "value": {
+          "element": "score",
+          "empty": false
+        }
+      }
+    }
+  ]
+}

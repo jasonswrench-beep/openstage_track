@@ -1,13 +1,19 @@
 //! Opens a course package the way the Track window needs it: checks it, unpacks
 //! it to a temporary folder, and plays its items from a local server.
 
+mod library;
+mod scenarios;
+
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::{fs, io};
 
 use jiff::Zoned;
-use openstage_inspect::{Limits, Report};
+pub use library::{Added, Library, ProfileEntry, ScenarioEntry};
+use openstage_inspect::{LaunchItem, Limits, Report};
 use openstage_report::{Format, Results};
+pub use scenarios::{Learner, RunStatus, StepStatus};
 use serde::Serialize;
 use tempfile::TempDir;
 use track_server::{DataSnapshot, LogEntry, Sco, Settings, TrackServer};
@@ -27,19 +33,30 @@ pub struct Opened {
 /// New log lines and the current data-model values.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Update {
+    /// Which log this is. A lesson played by hand and each scenario run have their
+    /// own, and `log` starts from its beginning when this number changes.
+    pub source: u64,
     pub log: Vec<LogEntry>,
     pub data: DataSnapshot,
 }
 
 struct OpenPackage {
-    opened: Opened,
+    name: String,
+    report: Report,
+    cannot_play: Option<String>,
     player: Option<Player>,
+    on_update: Listener,
+    runs: scenarios::Runs,
 }
+
+type Listener = Arc<dyn Fn() + Send + Sync>;
 
 struct Player {
     // Fields drop in this order, so the server stops before its folder goes.
     server: TrackServer,
-    _folder: TempDir,
+    source: u64,
+    // Shared, because a scenario that is stopping still uses it for a moment.
+    folder: Arc<TempDir>,
 }
 
 /// The package a person chose, and the one that is open.
@@ -47,6 +64,7 @@ struct Player {
 pub struct Track {
     chosen: Mutex<Option<PathBuf>>,
     open: Mutex<Option<OpenPackage>>,
+    library: Mutex<library::Files>,
 }
 
 impl Track {
@@ -72,13 +90,15 @@ impl Track {
         let package = package.ok_or_else(|| io::Error::other("no package was chosen"))?;
         let report = openstage_inspect::inspect_file(&package)?;
 
+        let on_update: Listener = Arc::new(on_update);
         let (player, cannot_play) = if report.items.is_empty() {
             let reason = "Track found no lesson to open in this package.";
             (None, Some(reason.to_string()))
         } else {
             match Player::start(&package) {
                 Ok(player) => {
-                    player.server.on_update(on_update);
+                    let listener = Arc::clone(&on_update);
+                    player.server.on_update(move || listener());
                     (Some(player), None)
                 }
                 Err(reason) => (None, Some(reason)),
@@ -86,12 +106,16 @@ impl Track {
         };
         let opened = Opened {
             name: file_name(&package),
-            report,
-            cannot_play,
+            report: report.clone(),
+            cannot_play: cannot_play.clone(),
         };
         let previous = lock(&self.open).replace(OpenPackage {
-            opened: opened.clone(),
+            name: opened.name.clone(),
+            report,
+            cannot_play,
             player,
+            on_update,
+            runs: scenarios::Runs::default(),
         });
         // Deleting a large package takes time, so not while others wait for the lock.
         drop(previous);
@@ -101,28 +125,12 @@ impl Track {
     /// Returns the address that plays an item, given its place in
     /// `report.items`. It continues the item's attempt unless `new_attempt`.
     pub fn play(&self, item: usize, new_attempt: bool) -> io::Result<String> {
-        let open = lock(&self.open);
-        let package = open.as_ref().ok_or_else(nothing_open)?;
+        let mut open = lock(&self.open);
+        let package = open.as_mut().ok_or_else(nothing_open)?;
+        package.runs.make_way()?;
         let player = package.player.as_ref().ok_or_else(nothing_open)?;
-        let item = package
-            .opened
-            .report
-            .items
-            .get(item)
-            .ok_or_else(nothing_open)?;
-        let sco = Sco {
-            id: item.identifier.clone(),
-            title: item
-                .title
-                .clone()
-                .unwrap_or_else(|| item.identifier.clone()),
-            launch: item.href.clone(),
-            asset: item.scorm_type.as_deref() == Some("asset"),
-            mastery_score: item.mastery_score.clone(),
-            max_time_allowed: item.max_time_allowed.clone(),
-            time_limit_action: item.time_limit_action.clone(),
-            data_from_lms: item.data_from_lms.clone(),
-        };
+        let item = package.report.items.get(item).ok_or_else(nothing_open)?;
+        let sco = sco_for(item);
         if new_attempt {
             player.server.launch_new_attempt(sco)
         } else {
@@ -130,14 +138,40 @@ impl Track {
         }
     }
 
-    /// Log lines from `first` on, and the data as it is now.
-    pub fn update(&self, first: usize) -> Update {
+    /// Log lines from `first` on, and the data as it is now. While a scenario
+    /// runs, and until a lesson is played by hand again, they are the scenario's.
+    /// `source` is the log that the caller has seen up to `first`.
+    pub fn update(&self, source: u64, first: usize) -> Update {
+        let open = lock(&self.open);
+        let Some(package) = open.as_ref() else {
+            return Update::default();
+        };
+        let by_hand = || {
+            let player = package.player.as_ref()?;
+            Some((player.source, Shown::ByHand(&player.server)))
+        };
+        let run = package.runs.shown();
+        let shown = run
+            .map(|(source, server)| (source, Shown::Run(server)))
+            .or_else(by_hand);
+        shown.map_or_else(Update::default, |(now, shown)| {
+            let server = match &shown {
+                Shown::ByHand(server) => server,
+                Shown::Run(server) => server.as_ref(),
+            };
+            Update {
+                source: now,
+                log: server.log_from(if now == source { first } else { 0 }),
+                data: server.data(),
+            }
+        })
+    }
+
+    /// The log of the lessons played by hand, without any scenario runs.
+    pub fn by_hand_log(&self) -> Vec<LogEntry> {
         let open = lock(&self.open);
         let player = open.as_ref().and_then(|package| package.player.as_ref());
-        player.map_or_else(Update::default, |player| Update {
-            log: player.server.log_from(first),
-            data: player.server.data(),
-        })
+        player.map_or_else(Vec::new, |player| player.server.log())
     }
 
     /// Ends the launch if the course view went away without reporting it.
@@ -149,19 +183,21 @@ impl Track {
     }
 
     /// The report on the open package: its checks, and what happened when it was
-    /// played. `track_version` is the version of the program that asks.
+    /// played and
+    /// its scenarios were run. `track_version` is the version of the program that asks.
     pub fn report(&self, track_version: &str) -> io::Result<openstage_report::Report> {
+        // Before the lock, because both take it too.
+        let (log, scenarios) = (self.by_hand_log(), self.results());
         let open = lock(&self.open);
         let package = open
             .as_ref()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no package is open"))?;
-        let log = (package.player.as_ref()).map_or_else(Vec::new, |player| player.server.log());
         Ok(openstage_report::Report::new(&Results {
-            package: &package.opened.name,
-            inspection: &package.opened.report,
-            cannot_play: package.opened.cannot_play.as_deref(),
+            package: &package.name,
+            inspection: &package.report,
+            cannot_play: package.cannot_play.as_deref(),
             log: &log,
-            scenarios: &[],
+            scenarios: &scenarios,
             created: &Zoned::now(),
             track_version,
         }))
@@ -182,7 +218,11 @@ impl Track {
 
     /// Closes the package and deletes its temporary folder.
     pub fn close(&self) {
-        lock(&self.open).take();
+        let closed = lock(&self.open).take();
+        // Its folder can go only when no scenario uses it any more.
+        if let Some(mut package) = closed {
+            package.runs.stop_and_wait();
+        }
     }
 }
 
@@ -198,8 +238,36 @@ impl Player {
             .map_err(|error| format!("Track could not start its local server: {error}."))?;
         Ok(Self {
             server,
-            _folder: folder,
+            source: next_source(),
+            folder: Arc::new(folder),
         })
+    }
+}
+
+enum Shown<'a> {
+    ByHand(&'a TrackServer),
+    Run(Arc<TrackServer>),
+}
+
+/// A number that no other log has. 0 stands for no log.
+fn next_source() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+fn sco_for(item: &LaunchItem) -> Sco {
+    Sco {
+        id: item.identifier.clone(),
+        title: item
+            .title
+            .clone()
+            .unwrap_or_else(|| item.identifier.clone()),
+        launch: item.href.clone(),
+        asset: item.scorm_type.as_deref() == Some("asset"),
+        mastery_score: item.mastery_score.clone(),
+        max_time_allowed: item.max_time_allowed.clone(),
+        time_limit_action: item.time_limit_action.clone(),
+        data_from_lms: item.data_from_lms.clone(),
     }
 }
 

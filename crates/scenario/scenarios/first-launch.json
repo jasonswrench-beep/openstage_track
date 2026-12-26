@@ -1,0 +1,75 @@
+{
+  "id": "first-launch",
+  "name": "First launch and clean exit",
+  "description": "Opens the lesson for the first time and closes it properly. Runs by itself.",
+  "steps": [
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "wait",
+      "seconds": 1
+    },
+    {
+      "do": "check",
+      "name": "The LMS accepts every call",
+      "that": {
+        "noErrors": true
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "close"
+    },
+    {
+      "do": "check",
+      "name": "The course says goodbye to the LMS when it closes",
+      "that": {
+        "notWarned": [
+          "finish-missing"
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "Nothing the course reported is lost",
+      "that": {
+        "notWarned": [
+          "data-not-committed",
+          "calls-missing"
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "The course reports a completion status itself",
+      "that": {
+        "any": [
+          {
+            "called": {
+              "function": "setValue",
+              "element": "completion"
+            }
+          },
+          {
+            "called": {
+              "function": "setValue",
+              "element": "success"
+            }
+          }
+        ]
+      },
+      "otherwise": "warning"
+    }
+  ]
+}

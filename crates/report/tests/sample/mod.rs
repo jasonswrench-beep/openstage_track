@@ -111,7 +111,7 @@ pub fn scenarios() -> Vec<RunResult> {
                 "steps": [
                     open,
                     step(2, true, completed, "fail", json!("")),
-                    step(3, true, "The mastery score decides the status", "skipped", Value::Null),
+                    step(3, true, "The mastery score decides the status", "skipped", json!("The manifest sets no mastery score.")),
                 ],
             })
         ),

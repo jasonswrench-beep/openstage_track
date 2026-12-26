@@ -3110,7 +3110,9 @@ dependencies = [
  "jiff",
  "openstage-inspect",
  "openstage-report",
+ "openstage-scenario",
  "serde",
+ "serde_json",
  "tempfile",
  "track-server",
 ]
@@ -3145,6 +3147,7 @@ name = "openstage-track"
 version = "0.1.0"
 dependencies = [
  "openstage-open-course",
+ "openstage-scenario",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

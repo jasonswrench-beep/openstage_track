@@ -1,0 +1,70 @@
+{
+  "id": "incomplete",
+  "name": "Leave without finishing",
+  "description": "The learner opens the lesson, looks around and leaves.",
+  "steps": [
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "learner",
+      "instructions": "Look at the first part of the lesson. Do not finish it, and leave it open."
+    },
+    {
+      "do": "close"
+    },
+    {
+      "do": "check",
+      "name": "The course says goodbye to the LMS when it closes",
+      "that": {
+        "notWarned": [
+          "finish-missing"
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "Nothing the course reported is lost",
+      "that": {
+        "notWarned": [
+          "data-not-committed",
+          "calls-missing"
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "The lesson does not count as done",
+      "that": {
+        "value": {
+          "element": "completion",
+          "noneOf": [
+            "completed",
+            "passed"
+          ]
+        }
+      }
+    },
+    {
+      "do": "check",
+      "name": "The lesson counts as incomplete",
+      "that": {
+        "value": {
+          "element": "completion",
+          "is": "incomplete"
+        }
+      },
+      "otherwise": "warning"
+    }
+  ]
+}

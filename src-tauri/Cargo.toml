@@ -11,6 +11,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 openstage-open-course = { path = "../crates/open-course" }
+openstage-scenario = { path = "../crates/scenario" }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 

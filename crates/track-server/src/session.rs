@@ -83,6 +83,10 @@ struct Launch {
     finished: bool,
     /// Something was saved for the next visit.
     saved: bool,
+    /// Values as the LMS has them.
+    kept: Values,
+    /// Ended as a crash would, so nothing more is heard from it.
+    killed: bool,
     closing: bool,
     closed: bool,
 }
@@ -145,6 +149,48 @@ impl Session {
             .last()
             .map(|launch| launch.data.clone())
             .unwrap_or_default()
+    }
+
+    pub fn saved(&self) -> Values {
+        let state = self.lock();
+        state
+            .launches
+            .last()
+            .map(|launch| launch.kept.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.lock()
+            .launches
+            .last()
+            .is_some_and(|launch| !launch.closed)
+    }
+
+    pub fn kill(&self) {
+        // A course that never stops calling is cut off in the middle.
+        let deadline = Instant::now() + QUIET * 4;
+        loop {
+            let wait = {
+                let mut state = self.lock();
+                let number = state.launches.len();
+                let Some(launch) = state.launches.last_mut() else {
+                    return;
+                };
+                if launch.closed {
+                    return;
+                }
+                let wait = QUIET.saturating_sub(launch.last_heard.elapsed());
+                if wait.is_zero() || Instant::now() >= deadline {
+                    launch.killed = true;
+                    state.close(number);
+                    break;
+                }
+                wait
+            };
+            std::thread::sleep(wait);
+        }
+        self.notify();
     }
 
     /// Marks the latest launch as closing and returns its number, if it is open.
@@ -232,6 +278,8 @@ impl State {
             asset,
             save: settings.profile.behavior.save,
             keep_without_suspend: settings.profile.behavior.keep_without_suspend,
+            kept: values.clone(),
+            killed: false,
             data: DataSnapshot {
                 values,
                 uncommitted: BTreeSet::new(),
@@ -257,6 +305,9 @@ impl State {
 
     fn receive(&mut self, number: usize, messages: Vec<Message>) -> Option<bool> {
         let launch = self.launches.get_mut(number.checked_sub(1)?)?;
+        if launch.killed {
+            return Some(false);
+        }
         launch.last_heard = Instant::now();
         for message in messages {
             // The page repeats what it could not confirm, so skip known numbers.
@@ -310,9 +361,10 @@ impl State {
             };
             if saves {
                 launch.saved = true;
+                launch.kept = launch.data.values.clone();
                 launch.data.uncommitted.clear();
                 if let Some(attempt) = self.attempts.get_mut(&launch.sco) {
-                    attempt.saved = launch.data.values.clone();
+                    attempt.saved = launch.kept.clone();
                 }
             }
         }

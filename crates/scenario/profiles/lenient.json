@@ -1,0 +1,9 @@
+{
+  "id": "lenient",
+  "name": "Lenient",
+  "description": "Accepts calls in any order, keeps text of any length and saves every value at once. A course that works only here depends on luck.",
+  "behavior": {
+    "callOrder": "lenient",
+    "save": "always"
+  }
+}

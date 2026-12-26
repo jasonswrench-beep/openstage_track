@@ -29,8 +29,22 @@ export function treeOf({ name, report }: OpenedPackage): TreeNode {
   };
 }
 
+/** What the scenario bar needs from the package and course panes. */
+export interface CourseView {
+  /** Calls back with the lessons that can be played whenever a package opens. */
+  onOpen(listener: (lessons: string[]) => void): void;
+  /** Calls back when a lesson is played by hand. */
+  onPlay(listener: (item: number) => void): void;
+  /** Calls back whenever the program has news about the course or a scenario. */
+  onChange(listener: () => void): void;
+  /** Shows a scenario's page in the course pane in place of what is there, or nothing. */
+  showStage(url: string | null, title: string): void;
+  complain(text: string): void;
+  say(text: string): void;
+}
+
 /** Opens packages and plays their lessons. `onKey` gets the key presses that the course passes back to the window. */
-export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: KeyPress) => void): void {
+export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: KeyPress) => void): CourseView {
   const tree = byId("tree");
   const course = byId("course");
   const openButton = byId("open-package") as HTMLButtonElement;
@@ -51,12 +65,23 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   let frame: HTMLIFrameElement | null = null;
   let ending: ReturnType<typeof setTimeout> | undefined;
 
+  const listeners = { open: (_: string[]) => {}, play: (_: number) => {}, change: () => {} };
+
+  /** The log on show, and how much of it is. */
+  let source = 0;
   let addLines: ReturnType<typeof showLog> | null = null;
   let nextLine = 0;
   /** Counts opened packages, so that news about an earlier one is not shown. */
   let generation = 0;
   let updating = false;
   let changed = false;
+
+  const startLog = () => {
+    nextLine = 0;
+    addLines = null;
+    clear(byId("data"));
+    clear(byId("log"));
+  };
 
   const update = async () => {
     changed = true;
@@ -66,10 +91,14 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
       while (changed) {
         changed = false;
         const asked = generation;
-        const { log, data } = await invoke<CourseUpdate>("course_update", { first: nextLine });
+        const { source: now, log, data } = await invoke<CourseUpdate>("course_update", { source, first: nextLine });
         if (asked !== generation) {
           changed = true;
           continue;
+        }
+        if (now !== source) {
+          source = now;
+          startLog();
         }
         if (log.length > 0) {
           addLines ??= showLog(byId("log"));
@@ -89,7 +118,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     clearTimeout(ending);
     const hadFocus = course.contains(document.activeElement);
     frame = next;
-    startOver.hidden = closeCourse.hidden = !next;
+    startOver.hidden = closeCourse.hidden = !next || playing === null;
     if (next) {
       course.replaceChildren(next);
       // The frame takes the focus now, so the pane itself is no longer a stop.
@@ -102,6 +131,12 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     }
   };
 
+  const closePlayed = () => {
+    showFrame(null);
+    // A page that closes normally reports it. This is for one that no longer answers.
+    ending = setTimeout(() => void invoke("end_course"), LAST_CALLS);
+  };
+
   const play = async (item: number, newAttempt = false) => {
     complain("");
     const title = titleOf(items[item]);
@@ -109,6 +144,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
       const url = await invoke<string>("play", { item, newAttempt });
       playing = item;
       showFrame(el("iframe", { title, src: url, allow: "autoplay; fullscreen" }));
+      listeners.play(item);
       say(`Playing ${title}. Press Control 2 to go to it.`);
     } catch (error) {
       complain(`${title} can't be played: ${error}`);
@@ -117,12 +153,11 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
 
   const show = (opened: OpenedPackage) => {
     generation++;
-    nextLine = 0;
-    addLines = null;
+    source = 0;
+    startLog();
     items = opened.report.items;
     showFrame(null);
-    clear(byId("data"));
-    clear(byId("log"));
+    listeners.open(opened.cannotPlay === null ? items.map(titleOf) : []);
 
     if (opened.cannotPlay === null) {
       showTree(tree, [treeOf(opened)], (node) => {
@@ -202,11 +237,9 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     if (playing !== null) void play(playing, true);
   });
   closeCourse.addEventListener("click", () => {
-    showFrame(null);
+    closePlayed();
     course.focus();
     say("Course closed.");
-    // A page that closes normally reports it. This is for one that no longer answers.
-    ending = setTimeout(() => void invoke("end_course"), LAST_CALLS);
   });
 
   addEventListener("message", (event) => {
@@ -219,10 +252,26 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   for (const kind of ["dragover", "drop"]) document.addEventListener(kind, (event) => event.preventDefault());
 
   if (isTauri()) {
-    void listen("course-changed", () => void update());
+    void listen("course-changed", () => {
+      void update();
+      listeners.change();
+    });
     // The program may have been started with a package. Asked first, so that Open package is never held up by the answer.
     void invoke<string | null>("chosen_package").then((name) => {
       if (name !== null) void open(async () => name);
     });
   }
+
+  return {
+    onOpen: (listener) => (listeners.open = listener),
+    onPlay: (listener) => (listeners.play = listener),
+    onChange: (listener) => (listeners.change = listener),
+    showStage: (url, title) => {
+      if (playing !== null) closePlayed();
+      playing = null;
+      showFrame(url === null ? null : el("iframe", { title, src: url, allow: "autoplay; fullscreen" }));
+    },
+    complain,
+    say,
+  };
 }

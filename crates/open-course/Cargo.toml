@@ -11,9 +11,9 @@ publish = false
 jiff = "0.2"
 openstage-inspect = { path = "../inspect" }
 openstage-report = { path = "../report" }
+openstage-scenario = { path = "../scenario" }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tempfile = "3"
 track-server = { path = "../track-server" }
 
-[dev-dependencies]
-serde_json = "1"

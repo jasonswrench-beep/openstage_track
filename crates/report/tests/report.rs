@@ -193,3 +193,10 @@ fn a_very_long_list_is_cut_short_except_in_json() {
     assert_eq!(html.matches("(file-missing)").count(), 200);
     assert!(html.contains("A JSON report also lists the other 3."));
 }
+
+#[test]
+fn a_check_that_does_not_apply_says_why() {
+    let html = report(|_| {}).to_html();
+    assert!(html.contains("Does not apply"));
+    assert!(html.contains("The manifest sets no mastery score."));
+}

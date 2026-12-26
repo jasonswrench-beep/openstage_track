@@ -9,7 +9,12 @@ use std::io::{self, BufRead};
 use std::path::Path;
 
 use openstage_open_course::Track;
+use serde::Serialize;
 use serde_json::{Value, json};
+
+fn answer(result: Result<impl Serialize, String>) -> io::Result<Value> {
+    result.map(|value| json!(value)).map_err(io::Error::other)
+}
 
 fn main() -> io::Result<()> {
     let track = Track::default();
@@ -17,7 +22,8 @@ fn main() -> io::Result<()> {
         let request: Value = serde_json::from_str(&line?)?;
         let args = &request["args"];
         let number = |name: &str| args[name].as_u64().unwrap_or_default() as usize;
-        let answer = match request["command"].as_str().unwrap_or_default() {
+        let text = |name: &str| args[name].as_str().unwrap_or_default();
+        let reply = match request["command"].as_str().unwrap_or_default() {
             // Stands in for the file dialog.
             "choose_package" => Ok(json!(
                 track.choose(args["path"].as_str().unwrap_or_default().into())
@@ -29,7 +35,9 @@ fn main() -> io::Result<()> {
             "play" => track
                 .play(number("item"), args["newAttempt"] == true)
                 .map(|url| json!(url)),
-            "course_update" => Ok(json!(track.update(number("first")))),
+            "course_update" => Ok(json!(
+                track.update(number("source") as u64, number("first"))
+            )),
             "save_report" => {
                 let file = Path::new(args["path"].as_str().unwrap_or_default());
                 let name = file.file_name().unwrap_or_default().to_string_lossy();
@@ -39,11 +47,34 @@ fn main() -> io::Result<()> {
                 track.end();
                 Ok(Value::Null)
             }
+            "scenario_library" => Ok(json!(track.library())),
+            // The path stands in for the file dialog.
+            "add_scenario_file" => answer(track.add_file(text("path").into())),
+            "run_scenario" => {
+                let profiles: Vec<String> = serde_json::from_value(args["profiles"].clone())?;
+                let replay = args["replay"] == true;
+                answer(track.run_scenario(number("item"), text("scenario"), &profiles, replay))
+            }
+            "scenario_status" => Ok(json!(track.scenario_status())),
+            "scenario_results" => Ok(json!(track.latest_results())),
+            "learner_done" => {
+                track.learner_done();
+                Ok(Value::Null)
+            }
+            "stop_scenario" => {
+                track.stop_scenario();
+                Ok(Value::Null)
+            }
+            "save_scenario" => {
+                let path = text("path").as_ref();
+                let saved = track.save_recording(number("item"), text("scenario"), path);
+                answer(saved.map(|()| true))
+            }
             other => Err(io::Error::other(format!("unknown command: {other}"))),
         };
         println!(
             "{}",
-            match answer {
+            match reply {
                 Ok(value) => json!({ "id": request["id"], "ok": value }),
                 Err(error) => json!({ "id": request["id"], "error": error.to_string() }),
             }
