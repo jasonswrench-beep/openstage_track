@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Probe</title>
+  </head>
+  <body>
+    <button>Open popup</button>
+    <label>Name <input id="name" /></label>
+    <script>
+      // Reports what the browser around it does, so that a hidden window and a real one can be compared.
+      const api = parent.API;
+      const sleep = (time) => new Promise((resolve) => setTimeout(resolve, time));
+      const framesIn = async (time) => {
+        let count = 0;
+        let going = true;
+        const next = () => {
+          count += 1;
+          if (going) requestAnimationFrame(next);
+        };
+        requestAnimationFrame(next);
+        await sleep(time);
+        going = false;
+        return count;
+      };
+      const canReach = (page) => {
+        try {
+          return Boolean(page.document);
+        } catch {
+          return false;
+        }
+      };
+
+      api.LMSInitialize("");
+      api.LMSSetValue("cmi.core.lesson_status", "incomplete");
+      const field = document.getElementById("name");
+      let focused = false;
+      field.addEventListener("focus", () => (focused = true));
+      field.focus();
+      const confirmed = confirm("Ready?");
+      // Called by the popup.
+      window.popupCame = () => api.LMSSetValue("cmi.core.lesson_location", "popup");
+      document.querySelector("button").addEventListener("click", () => window.open("popup.html"));
+
+      const probe = async () => {
+        const frames = await framesIn(400);
+        const seen = {
+          visible: document.visibilityState,
+          animates: frames >= 5,
+          focused,
+          confirmed,
+          topInReach: canReach(window.top),
+          storage: localStorage.length,
+        };
+        api.LMSSetValue("cmi.suspend_data", JSON.stringify(seen));
+        api.LMSCommit("");
+      };
+      void probe();
+      addEventListener("pagehide", () => {
+        localStorage.setItem("visited", "yes");
+        api.LMSSetValue("cmi.core.exit", "suspend");
+        api.LMSFinish("");
+      });
+    </script>
+  </body>
+</html>

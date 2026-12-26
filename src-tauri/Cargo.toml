@@ -5,15 +5,32 @@ edition = "2021"
 license = "Apache-2.0"
 description = "Runs a course package the way a learning management system would and shows what it reports"
 publish = false
+default-run = "openstage-track"
+
+[[bin]]
+name = "openstage-track"
+path = "src/main.rs"
+
+# Track without a window. docs/command-line.md explains it.
+[[bin]]
+name = "openstage-track-cli"
+path = "src/cli.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+lexopt = "0.3"
+openstage-inspect = { path = "../crates/inspect" }
 openstage-open-course = { path = "../crates/open-course" }
+openstage-report = { path = "../crates/report" }
 openstage-scenario = { path = "../crates/scenario" }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+
+[target."cfg(windows)".dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [profile.release]
 lto = "thin"

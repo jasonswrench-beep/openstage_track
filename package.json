@@ -12,7 +12,8 @@
     "test": "node --test tests/*.test.ts",
     "test:ui": "playwright test",
     "test:app": "node tests/app/check-window.ts",
-    "test:app:course": "node tests/app/check-course.ts"
+    "test:app:course": "node tests/app/check-course.ts",
+    "test:app:runner": "node tests/app/check-runner.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4"

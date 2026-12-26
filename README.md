@@ -27,6 +27,11 @@ You can write your own [scenarios](docs/scenarios.md) and [LMS profiles](docs/pr
 and what each lesson you played reported. The web page and the PDF are made for screen readers. The JSON is for other
 programs.
 
+## Without a window
+
+`openstage-track-cli course.zip --report report.html` runs scenarios and writes the same report without opening a window,
+for builds and other programs. [How to call it](docs/command-line.md).
+
 ## Running it
 
 On Windows, install [Node.js](https://nodejs.org) 22.18 or later and [Rust](https://rustup.rs), then double-click
@@ -37,10 +42,12 @@ On Windows, install [Node.js](https://nodejs.org) 22.18 or later and [Rust](http
 | `npm run tauri dev` | Opens the app from source |
 | `npm run tauri build -- --no-bundle` | Builds `src-tauri/target/release/openstage-track.exe` |
 | `openstage-track.exe course.zip` | Opens the built app with a package |
+| `openstage-track-cli.exe course.zip --report report.html` | Tests a package without opening a window |
 | `npm test` | Checks sizes, log text and colour contrast |
 | `npm run test:ui` | Checks the page in a browser: keyboard, themes, accessibility, and every package in `test-packages` (needs Rust; first run `npx playwright install chromium`) |
 | `npm run test:app -- <path to the exe>` | Opens the built Windows app and checks its real window |
 | `npm run test:app:course -- <path to the exe>` | Plays a course in the built Windows app |
+| `npm run test:app:runner -- <path to the cli exe> <path to the exe>` | Checks that the command-line runner and the window give the same results |
 
 To see the panes filled with invented content, run `npm run dev` and open <http://localhost:1432/?sample>.
 
@@ -55,6 +62,7 @@ To see the panes filled with invented content, run `npm run dev` and open <http:
 | `crates/report` | Writes the test report. It needs no window |
 | `crates/open-course` | Joins those. Both the window and the browser tests run it |
 | `src-tauri` | The window, the file dialog, and the few commands the page may use |
+| `src-tauri/src/cli.rs` | The command-line runner, a second program that plays courses in a hidden window |
 | `src/course.ts` | Opens packages, plays lessons and fills the panes |
 
 Two rules for the course view:
