@@ -57,6 +57,7 @@ jobs:
             src-tauri/target
           key: ${{ steps.compiled.outputs.cache-primary-key }}
       - name: Check the seal and pack the program
+        id: packed
         run: |
           cd src-tauri/target/universal-apple-darwin/release/bundle/macos
           codesign --verify --deep --strict "OpenStage Track.app"
@@ -69,7 +70,7 @@ jobs:
         run: tests/app/mac/check.sh "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app"
       - name: Test a package with the command-line runner
         timeout-minutes: 6
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.packed.outcome == 'success' }}
         run: npm run test:app:runner -- "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app/Contents/MacOS/openstage-track-cli"
       - name: Keep the program
         if: always()
