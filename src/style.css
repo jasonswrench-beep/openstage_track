@@ -1,0 +1,387 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The suite's navy with Track's orchid as its accent. tests/contrast.test.ts checks these colours. Sizes are in rem so
+   the window scales cleanly to 200 percent. */
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f5f4fa;
+  --line: #d9d6e6;
+  --edge: #74748c;
+  --text: #17172a;
+  --muted: #4a4a5f;
+  --accent: #8a2bad;
+  --danger: #a1262f;
+  --focus: #1d4ed8;
+  font: 100%/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b172a;
+  --surface: #102037;
+  --line: #2a3a55;
+  --edge: #7385a3;
+  --text: #eef0f6;
+  --muted: #b8bed0;
+  --accent: #e482ff;
+  --danger: #ff9ea4;
+  --focus: #9cc2ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+
+button,
+select {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  border-radius: 0.4rem;
+  padding: 0.25rem 0.75rem;
+}
+
+button:hover:enabled {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+button:disabled,
+select:disabled {
+  color: var(--muted);
+  border-style: dashed;
+  opacity: 1;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Header: navy in both themes. */
+.top {
+  --focus: #9cc2ff;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 1rem;
+  background: #102037;
+  color: #ffffff;
+  border-bottom: 3px solid #e482ff;
+}
+
+.top h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.logo {
+  width: 2rem;
+  height: 2rem;
+}
+
+.scenario {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 1rem;
+}
+
+.scenario p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* The four panes. src/panes.ts sets the sizes. */
+main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template:
+    "tree split-tree course split-data data" minmax(0, var(--upper))
+    "split-log split-log split-log split-log split-log" 0.75rem
+    "log log log log log" minmax(0, var(--log))
+    / minmax(0, var(--tree)) 0.75rem minmax(0, var(--course)) 0.75rem minmax(0, var(--data));
+  padding: 0 0.75rem 0.75rem;
+}
+
+#pane-tree { grid-area: tree; }
+#split-tree { grid-area: split-tree; }
+#pane-course { grid-area: course; }
+#split-data { grid-area: split-data; }
+#pane-data { grid-area: data; }
+#split-log { grid-area: split-log; }
+#pane-log { grid-area: log; }
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  overflow: hidden;
+}
+
+.pane:focus-within {
+  border-color: var(--accent);
+}
+
+.pane h2 {
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+
+.pane:focus-within h2 {
+  color: var(--accent);
+}
+
+.pane-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Drawn inside, because the pane would cut off a ring outside. */
+.pane-body:focus-visible {
+  outline-offset: -3px;
+  border-radius: 0 0 0.6rem 0.6rem;
+}
+
+.empty {
+  max-width: 34rem;
+  margin: 0;
+  padding: 0.75rem;
+  color: var(--muted);
+}
+
+.splitter {
+  display: flex;
+  touch-action: none;
+  border-radius: 0.3rem;
+  cursor: col-resize;
+}
+
+.splitter[aria-orientation="horizontal"] {
+  cursor: row-resize;
+}
+
+/* The grip. A border, so that it still shows in Windows' contrast themes. */
+.splitter::after {
+  content: "";
+  margin: auto;
+  height: 2rem;
+  border-left: 3px solid var(--edge);
+  border-radius: 2px;
+}
+
+.splitter[aria-orientation="horizontal"]::after {
+  width: 2rem;
+  height: 0;
+  border-left: 0;
+  border-top: 3px solid var(--edge);
+}
+
+.splitter:hover::after,
+.splitter:focus-visible::after {
+  border-color: var(--accent);
+}
+
+.splitter:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Tables: the call log, learner data and the shortcut list. */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+th,
+td {
+  padding: 0.3rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.pane thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  overflow-wrap: normal;
+}
+
+.pane tbody th {
+  font-weight: 400;
+  overflow-wrap: normal;
+}
+
+#log td {
+  font-variant-numeric: tabular-nums;
+}
+
+#log td:nth-child(-n + 2) {
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.failed td:last-child,
+.warning {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.warning {
+  margin: 0.2rem 0 0;
+}
+
+.blank {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Package tree */
+[role="tree"],
+[role="group"]:is(ul) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+[role="tree"] {
+  padding: 0.4rem;
+}
+
+ul[role="group"] {
+  padding-left: 1.1rem;
+}
+
+[role="treeitem"] {
+  cursor: default;
+}
+
+[role="treeitem"]:focus-visible {
+  outline: none;
+}
+
+.tree-label {
+  display: block;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.3rem;
+  border-left: 3px solid transparent;
+}
+
+[aria-expanded] > .tree-label::before {
+  content: "▾ " / "";
+}
+
+[aria-expanded="false"] > .tree-label::before {
+  content: "▸ " / "";
+}
+
+[aria-expanded="false"] > ul {
+  display: none;
+}
+
+.tree-label:hover {
+  background: var(--surface);
+}
+
+[aria-selected="true"] > .tree-label {
+  background: var(--surface);
+  border-left-color: var(--accent);
+  font-weight: 600;
+}
+
+[role="treeitem"]:focus-visible > .tree-label {
+  outline: 3px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* Shortcut list */
+dialog {
+  max-width: min(38rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 0.6rem;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+dialog h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+dialog td:first-child {
+  white-space: nowrap;
+}
+
+dialog button {
+  display: block;
+  margin: 1rem 0 0 auto;
+}
+
+/* In a small window, or with the text enlarged, the panes stack and the page scrolls. */
+@media (max-width: 44rem), (max-height: 30rem) {
+  body {
+    height: auto;
+    min-height: 100vh;
+  }
+
+  main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .splitter,
+  #reset-panes {
+    display: none;
+  }
+
+  .pane {
+    flex: none;
+    height: 16rem;
+  }
+
+  #pane-course {
+    height: 24rem;
+  }
+}

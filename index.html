@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenStage Track</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <img class="logo" src="/src/logo.svg" alt="" width="32" height="32" />
+      <h1>OpenStage Track</h1>
+      <label class="theme" for="theme">Theme
+        <select id="theme">
+          <option value="system">Match system</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <button type="button" id="reset-panes">Reset panes</button>
+      <button type="button" id="show-shortcuts" aria-keyshortcuts="F1">Keyboard shortcuts</button>
+    </header>
+
+    <section class="scenario" aria-label="Scenario">
+      <label for="scenario">Scenario</label>
+      <select id="scenario" disabled aria-describedby="scenario-note">
+        <option>None</option>
+      </select>
+      <button type="button" id="run" disabled aria-describedby="scenario-note">Run</button>
+      <button type="button" id="replay" disabled aria-describedby="scenario-note">Replay</button>
+      <p id="scenario-note">Track can't run scenarios yet.</p>
+    </section>
+
+    <main id="workspace">
+      <section class="pane" id="pane-tree" aria-labelledby="tree-heading">
+        <h2 id="tree-heading">Package</h2>
+        <div class="pane-body" id="tree" tabindex="0" role="group" aria-labelledby="tree-heading">
+          <p class="empty">No package is open. Its files and lessons will be listed here.</p>
+        </div>
+      </section>
+
+      <div class="splitter" id="split-tree" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Package pane width" aria-controls="pane-tree"></div>
+
+      <section class="pane" id="pane-course" aria-labelledby="course-heading">
+        <h2 id="course-heading">Course</h2>
+        <div class="pane-body" id="course" tabindex="0" role="group" aria-labelledby="course-heading">
+          <p class="empty">No course is playing. It will run here as it would in a learning management system.</p>
+        </div>
+      </section>
+
+      <div class="splitter" id="split-data" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Learner data pane width" aria-controls="pane-data"></div>
+
+      <section class="pane" id="pane-data" aria-labelledby="data-heading">
+        <h2 id="data-heading">Learner data</h2>
+        <div class="pane-body" id="data" tabindex="0" role="group" aria-labelledby="data-heading">
+          <p class="empty">No data yet. Status, score, location and other values will appear here as the course sets them.</p>
+        </div>
+      </section>
+
+      <div class="splitter" id="split-log" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Call log pane height" aria-controls="pane-log"></div>
+
+      <section class="pane" id="pane-log" aria-labelledby="log-heading">
+        <h2 id="log-heading">Call log</h2>
+        <div class="pane-body" id="log" tabindex="0" role="group" aria-labelledby="log-heading">
+          <p class="empty">No calls yet. Every call the course makes will be listed here in order.</p>
+        </div>
+      </section>
+    </main>
+
+    <div id="announce" class="visually-hidden" role="status"></div>
+
+    <dialog id="shortcuts" aria-labelledby="shortcuts-title">
+      <form method="dialog">
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <table>
+          <thead><tr><th scope="col">Keys</th><th scope="col">What they do</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>F6</kbd></td><td>Next pane</td></tr>
+            <tr><td><kbd>Shift</kbd> + <kbd>F6</kbd></td><td>Previous pane</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>1</kbd> to <kbd>4</kbd></td><td>Package, Course, Learner data, Call log</td></tr>
+            <tr><td><kbd>Tab</kbd></td><td>Next control, including the bars between panes</td></tr>
+            <tr><td>Arrow keys</td><td>On a bar, resize the panes. In a pane, scroll or move through the package.</td></tr>
+            <tr><td><kbd>Home</kbd>, <kbd>End</kbd></td><td>On a bar, smallest and largest size</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>+</kbd> or <kbd>-</kbd></td><td>Larger or smaller text</td></tr>
+            <tr><td><kbd>F1</kbd></td><td>This list</td></tr>
+          </tbody>
+        </table>
+        <button value="close">Close</button>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

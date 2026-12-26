@@ -1,0 +1,20 @@
+OpenStage Track
+Copyright 2026 Jason S. Wrench and OpenStage Track contributors
+
+Licensed under the Apache License, Version 2.0.
+
+Third-party code adopted into this project is listed below with attribution.
+
+The app's shell is Tauri (https://tauri.app), MIT OR Apache-2.0. A few of the crates Tauri brings in are under the
+Mozilla Public License 2.0 (file-level copyleft). They are used unchanged, and their source is public:
+- cssparser and cssparser-macros (https://github.com/servo/rust-cssparser)
+- selectors (https://github.com/servo/stylo)
+- dtoa-short (https://github.com/upsuper/dtoa-short)
+- option-ext (https://github.com/soc/option-ext)
+
+Used only to test Track, and not part of the program:
+- axe-core and @axe-core/playwright (https://github.com/dequelabs/axe-core), MPL-2.0, unchanged
+- Playwright (https://github.com/microsoft/playwright), Apache-2.0
+
+The app icon and banner (branding/, src/logo.svg and src-tauri/icons/) are OpenStage Track's own, made for the
+OpenStage suite.

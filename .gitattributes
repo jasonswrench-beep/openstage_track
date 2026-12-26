@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Double-click scripts keep Windows line endings everywhere, including in a ZIP download of the repository.
+*.bat -text
