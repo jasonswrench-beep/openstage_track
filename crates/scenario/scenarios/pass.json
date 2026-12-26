@@ -1,0 +1,119 @@
+{
+  "id": "pass",
+  "name": "Finish with a pass",
+  "description": "The learner finishes with a passing score.",
+  "steps": [
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "learner",
+      "instructions": "Finish the lesson. If it has a test, pass it."
+    },
+    {
+      "do": "close"
+    },
+    {
+      "do": "check",
+      "name": "The course says goodbye to the LMS when it closes",
+      "that": {
+        "notWarned": [
+          "finish-missing"
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "Nothing the course reported is lost",
+      "that": {
+        "notWarned": [
+          "data-not-committed",
+          "calls-missing"
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "The lesson counts as completed",
+      "that": {
+        "value": {
+          "element": "completion",
+          "oneOf": [
+            "completed",
+            "passed"
+          ]
+        }
+      }
+    },
+    {
+      "do": "check",
+      "name": "The lesson does not count as failed",
+      "that": {
+        "value": {
+          "element": "success",
+          "noneOf": [
+            "failed"
+          ]
+        }
+      }
+    },
+    {
+      "do": "check",
+      "name": "The lesson counts as passed",
+      "that": {
+        "value": {
+          "element": "success",
+          "is": "passed"
+        }
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "check",
+      "name": "The course reports a score",
+      "that": {
+        "value": {
+          "element": "score",
+          "empty": false
+        }
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "check",
+      "name": "The score reaches the mastery score",
+      "that": {
+        "value": {
+          "element": "score",
+          "atLeast": "masteryScore"
+        }
+      },
+      "onlyIf": {
+        "value": {
+          "element": "score",
+          "empty": false
+        }
+      }
+    },
+    {
+      "do": "check",
+      "name": "The progress reaches the completion threshold",
+      "that": {
+        "value": {
+          "element": "progress",
+          "atLeast": "completionThreshold"
+        }
+      }
+    }
+  ]
+}

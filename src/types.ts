@@ -51,6 +51,58 @@ export interface OpenedPackage {
 }
 
 export interface CourseUpdate {
+  /** Which log this is. A lesson played by hand and each scenario run have their own. */
+  source: number;
   log: LogEntry[];
   data: { values: Record<string, string> };
+}
+
+export interface Library {
+  scenarios: { id: string; name: string; description: string; needsPerson: boolean; added: boolean }[];
+  profiles: { id: string; name: string; description: string; added: boolean }[];
+  /** Files that were added earlier and can't be read now, and why. */
+  problems: string[];
+}
+
+export interface Named {
+  id: string;
+  name: string;
+}
+
+export interface RunStatus {
+  running: boolean;
+  item: number;
+  scenario: Named | null;
+  profiles: Named[];
+  /** How many of the profiles are done. */
+  done: number;
+  stageUrl: string | null;
+  step: { number: number; total: number; text: string } | null;
+  /** Set while the run waits for the person to play the course. */
+  learner: { instructions: string } | null;
+  /** Scenarios that can be replayed, by lesson. */
+  recorded: [item: number, scenario: string][];
+}
+
+export type StepOutcome = "pass" | "warning" | "fail" | "skipped";
+
+export interface StepResult {
+  number: number;
+  text: string;
+  outcome: StepOutcome;
+  expected: string | null;
+  actual: string | null;
+  check: boolean;
+}
+
+/** One scenario in one kind of LMS, as crates/scenario writes it. */
+export interface RunResult {
+  scenario: Named;
+  profile: Named;
+  item: { identifier: string; title: string };
+  outcome: "pass" | "warning" | "fail" | "stopped";
+  problem: string | null;
+  steps: StepResult[];
+  warnings: Warning[];
+  data: Record<string, string>;
 }

@@ -1,0 +1,96 @@
+{
+  "id": "abrupt-close",
+  "name": "Course ends without a goodbye",
+  "description": "The browser crashes in the middle of the lesson, and the learner comes back.",
+  "steps": [
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "learner",
+      "instructions": "Go partway through the lesson. Track will then end it as a crash would."
+    },
+    {
+      "do": "close",
+      "abrupt": true
+    },
+    {
+      "do": "check",
+      "name": "The course had saved its progress as it went",
+      "that": {
+        "notWarned": [
+          "data-not-committed"
+        ]
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "check",
+      "name": "The LMS has the learner's place",
+      "that": {
+        "any": [
+          {
+            "value": {
+              "element": "location",
+              "empty": false
+            }
+          },
+          {
+            "value": {
+              "element": "suspendData",
+              "empty": false
+            }
+          }
+        ]
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "wait",
+      "seconds": 1
+    },
+    {
+      "do": "check",
+      "name": "The LMS accepts every call",
+      "that": {
+        "noErrors": true
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "close"
+    },
+    {
+      "do": "check",
+      "name": "The course says goodbye to the LMS when it closes",
+      "that": {
+        "notWarned": [
+          "finish-missing"
+        ]
+      }
+    }
+  ]
+}

@@ -26,12 +26,28 @@
 
     <section class="scenario" aria-label="Scenario">
       <label for="scenario">Scenario</label>
-      <select id="scenario" disabled aria-describedby="scenario-note">
-        <option>None</option>
-      </select>
+      <select id="scenario" aria-describedby="scenario-note"></select>
+      <span id="scenario-lesson" hidden>
+        <label for="lesson">Lesson</label>
+        <select id="lesson"></select>
+      </span>
+      <details id="profiles">
+        <summary>LMS: <span id="profiles-chosen"></span></summary>
+        <fieldset>
+          <legend>Act like these systems, one after the other</legend>
+          <div id="profile-list"></div>
+        </fieldset>
+      </details>
       <button type="button" id="run" disabled aria-describedby="scenario-note">Run</button>
-      <button type="button" id="replay" disabled aria-describedby="scenario-note">Replay</button>
-      <p id="scenario-note">Track can't run scenarios yet.</p>
+      <button type="button" id="replay" disabled title="Repeat what you did last time">Replay</button>
+      <button type="button" id="stop" hidden>Stop</button>
+      <button type="button" id="show-results" hidden>Results</button>
+      <button type="button" id="add-scenario">Add file</button>
+      <p id="scenario-note"></p>
+      <div id="turn" hidden>
+        <p><strong>Your turn.</strong> <span id="instructions"></span></p>
+        <button type="button" id="turn-done">Done</button>
+      </div>
     </section>
 
     <main id="workspace">
@@ -88,6 +104,7 @@
             <tr><td><kbd>F6</kbd></td><td>Next pane</td></tr>
             <tr><td><kbd>Shift</kbd> + <kbd>F6</kbd></td><td>Previous pane</td></tr>
             <tr><td><kbd>Ctrl</kbd> + <kbd>1</kbd> to <kbd>4</kbd></td><td>Package, Course, Learner data, Call log</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>5</kbd></td><td>Scenario bar, or Done when it is your turn</td></tr>
             <tr><td><kbd>Tab</kbd></td><td>Next control, including the bars between panes</td></tr>
             <tr><td>Arrow keys</td><td>On a bar, resize the panes. In a pane, scroll or move through the package.</td></tr>
             <tr><td><kbd>Enter</kbd></td><td>On a lesson in the package, play it</td></tr>
@@ -97,6 +114,18 @@
           </tbody>
         </table>
         <button value="close">Close</button>
+      </form>
+    </dialog>
+
+    <dialog id="results" class="wide" aria-labelledby="results-title">
+      <form method="dialog">
+        <h2 id="results-title" tabindex="-1">Results</h2>
+        <div id="results-body" tabindex="0" role="group" aria-labelledby="results-title"></div>
+        <p id="results-notice" role="alert"></p>
+        <div class="dialog-buttons">
+          <button type="button" id="save-scenario" hidden>Save scenario with my clicks</button>
+          <button value="close">Close</button>
+        </div>
       </form>
     </dialog>
 

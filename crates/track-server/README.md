@@ -28,7 +28,7 @@ server.data();               // current data-model values
   give the course view access to Tauri commands.
 
 When the player page is shown in a frame, it passes the window's shortcut keys (F6,
-Shift+F6, F1 and Ctrl+1 to Ctrl+4) to the page around it with `postMessage`, unless the
+Shift+F6, F1 and Ctrl+1 to Ctrl+5) to the page around it with `postMessage`, unless the
 course uses them itself. The message is `KeyMessage` in `packages/scorm12/src/keys.ts`.
 A sandboxed frame needs at least `allow-scripts allow-same-origin`.
 

@@ -1,0 +1,150 @@
+{
+  "id": "leave-and-resume",
+  "name": "Leave partway and resume",
+  "description": "The learner leaves in the middle, comes back, and should be where they left off.",
+  "steps": [
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "learner",
+      "instructions": "Go partway through the lesson. Stop before the end, and leave it open."
+    },
+    {
+      "do": "close"
+    },
+    {
+      "do": "check",
+      "name": "The course says goodbye to the LMS when it closes",
+      "that": {
+        "notWarned": [
+          "finish-missing"
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "Nothing the course reported is lost",
+      "that": {
+        "notWarned": [
+          "data-not-committed",
+          "calls-missing"
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "The course saves where the learner was",
+      "that": {
+        "any": [
+          {
+            "value": {
+              "element": "location",
+              "empty": false
+            }
+          },
+          {
+            "value": {
+              "element": "suspendData",
+              "empty": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "The course asks to be resumed",
+      "that": {
+        "value": {
+          "element": "exit",
+          "is": "suspend"
+        }
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "check",
+      "name": "An unfinished lesson is not marked as done",
+      "that": {
+        "value": {
+          "element": "completion",
+          "noneOf": [
+            "completed",
+            "passed"
+          ]
+        }
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "check",
+      "name": "The course asks the LMS where the learner was",
+      "that": {
+        "any": [
+          {
+            "called": {
+              "function": "getValue",
+              "element": "location"
+            }
+          },
+          {
+            "called": {
+              "function": "getValue",
+              "element": "suspendData"
+            }
+          }
+        ]
+      },
+      "seconds": 10
+    },
+    {
+      "do": "check",
+      "name": "The lesson opens where the learner left it",
+      "that": {
+        "screen": {
+          "sameAsLastVisit": true
+        }
+      },
+      "seconds": 5,
+      "otherwise": "warning"
+    },
+    {
+      "do": "check",
+      "name": "The saved place is still there after coming back",
+      "that": {
+        "value": {
+          "element": "location",
+          "sameAsLastVisit": true
+        }
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "close"
+    }
+  ]
+}

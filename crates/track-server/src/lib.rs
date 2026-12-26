@@ -17,12 +17,15 @@ mod http;
 mod log;
 mod profile;
 mod session;
+mod stage;
 mod timespan;
 
+use std::collections::BTreeMap;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
@@ -31,6 +34,8 @@ pub use log::{CallRecord, LogEntry, Record, Warning};
 pub use profile::{Behavior, CallOrder, IgnoredChange, LengthIn, OverLimit, Profile, Save};
 pub use session::DataSnapshot;
 use session::Session;
+use stage::Stage;
+pub use stage::{Action, StageCommand, StageReply};
 
 /// One launchable item, with values exactly as the manifest gives them.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -96,6 +101,7 @@ pub struct TrackServer {
     address: SocketAddr,
     base_url: String,
     session: Arc<Session>,
+    stage: Arc<Stage>,
     /// `None` only while dropping.
     runtime: Option<Runtime>,
 }
@@ -116,7 +122,14 @@ impl TrackServer {
         let address = listener.local_addr()?;
         let token = random_token()?;
         let session = Arc::new(Session::new(settings));
-        let app = http::router(root, address, &token, Arc::clone(&session));
+        let stage = Arc::new(Stage::default());
+        let app = http::router(
+            root,
+            address,
+            &token,
+            Arc::clone(&session),
+            Arc::clone(&stage),
+        );
 
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -133,6 +146,7 @@ impl TrackServer {
             address,
             base_url: format!("http://{address}/{token}/"),
             session,
+            stage,
             runtime: Some(runtime),
         })
     }
@@ -172,6 +186,35 @@ impl TrackServer {
         }
     }
 
+    /// Ends the latest launch as a crash would: calls the course makes from now
+    /// on are lost. Waits a moment for those that are already on their way.
+    pub fn kill_launch(&self) {
+        self.session.kill();
+    }
+
+    /// Whether the latest launch has not ended yet.
+    pub fn launch_is_open(&self) -> bool {
+        self.session.is_open()
+    }
+
+    /// Address of the stage: a page that holds the player and does what
+    /// [`ask_stage`](Self::ask_stage) says, so that a scenario can open the
+    /// course, act in it and close it.
+    pub fn stage_url(&self) -> String {
+        format!("{}stage", self.base_url)
+    }
+
+    /// Has the stage do something. Blocks until it is done. Returns `None` if
+    /// the stage doesn't answer in time or `stop` turns true.
+    pub fn ask_stage(
+        &self,
+        command: StageCommand,
+        patience: Duration,
+        stop: &dyn Fn() -> bool,
+    ) -> Option<StageReply> {
+        self.stage.ask(command, patience, stop)
+    }
+
     /// Everything logged so far, across all launches.
     pub fn log(&self) -> Vec<LogEntry> {
         self.log_from(0)
@@ -185,6 +228,12 @@ impl TrackServer {
     /// Current data-model values of the latest launch.
     pub fn data(&self) -> DataSnapshot {
         self.session.data()
+    }
+
+    /// Values of the latest launch that the LMS has saved. The course may have set
+    /// others that it never committed.
+    pub fn saved(&self) -> BTreeMap<String, String> {
+        self.session.saved()
     }
 
     /// Runs `listener` after the log or the data changes. It is called from a

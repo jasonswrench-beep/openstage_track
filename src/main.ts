@@ -1,5 +1,6 @@
 import { setUpCourse } from "./course.ts";
-import { setUpPaneKeys, setUpSplitters } from "./panes.ts";
+import { type KeyPress, setUpPaneKeys, setUpSplitters } from "./panes.ts";
+import { setUpScenarios } from "./scenarios.ts";
 import { setUpTheme } from "./theme.ts";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -26,9 +27,17 @@ document.addEventListener("keydown", (event) => {
   showShortcuts();
 });
 
-setUpCourse(byId, (press) => {
+const isBarKey = ({ key, ctrlKey, shiftKey }: KeyPress) => ctrlKey && !shiftKey && key === "5";
+const course = setUpCourse(byId, (press) => {
   if (press.key === "F1") showShortcuts();
+  else if (isBarKey(press)) goToBar();
   else pressPaneKey(press);
+});
+const goToBar = setUpScenarios(byId, course);
+document.addEventListener("keydown", (event) => {
+  if (event.altKey || event.metaKey || !isBarKey(event) || document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  goToBar();
 });
 
 if (import.meta.env.DEV && new URLSearchParams(location.search).has("sample")) {

@@ -1,0 +1,19 @@
+{
+  "name": "@openstage/track-stage",
+  "version": "0.1.0",
+  "description": "The page around the course player that carries out OpenStage Track scenarios",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/stage.ts --bundle --format=iife --target=es2020 --legal-comments=none --outfile=../../crates/track-server/assets/stage.js",
+    "typecheck": "tsc",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
