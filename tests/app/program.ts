@@ -11,6 +11,8 @@ const PORT = 9333;
 export interface Program {
   process: ChildProcess;
   connect(): Promise<{ browser: Browser; page: Page }>;
+  /** Ends the program, and waits until the next one can have the debugging port. */
+  stop(): Promise<void>;
 }
 
 /** Starts the built program so that a check can watch its window. */
@@ -52,6 +54,17 @@ export function start(program: string, args: string[] = [], env: NodeJS.ProcessE
 
   return {
     process: app,
+    async stop() {
+      app.kill();
+      for (let tries = 0; tries < 40; tries++) {
+        await new Promise((done) => setTimeout(done, 250));
+        if (!ended) continue;
+        const reachable = await fetch(`http://127.0.0.1:${PORT}/json/version`).then(() => true, () => false);
+        if (!reachable) return;
+      }
+      // Not thrown, because that would hide what the check itself found.
+      console.error("The program or its web view did not end within 10 seconds.");
+    },
     async connect() {
       const browser = await reach();
       const context = browser.contexts()[0];

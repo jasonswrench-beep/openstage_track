@@ -3,7 +3,6 @@
 //   npm run test:app:standards -- path\to\openstage-track.exe [path\to\openstage-track-cli.exe]
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,9 +69,6 @@ for (const { path, statements } of courses) {
     }
     console.log(`${path} played${runner ? ", and the runner gave the same results" : ""}.`);
   } finally {
-    // The next one needs the same debugging port.
-    const gone = app.process.exitCode === null ? once(app.process, "exit") : null;
-    app.process.kill();
-    await gone;
+    await app.stop();
   }
 }

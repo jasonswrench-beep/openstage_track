@@ -18,6 +18,7 @@ concurrency:
 jobs:
   page:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -32,7 +33,10 @@ jobs:
 
   rust:
     runs-on: windows-latest
+    timeout-minutes: 45
     env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
       # One folder for all crates, so that what they share is compiled once.
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     defaults:
@@ -40,6 +44,17 @@ jobs:
         working-directory: src-tauri
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # Compiling what Track depends on takes most of the time, and changes only with the lock files.
+      - name: Get what was compiled before
+        id: compiled
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-
       - run: cargo fmt --check
       # Tauri reads the built page while compiling; an empty folder is enough for this.
       - run: mkdir ../dist
@@ -63,17 +78,47 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+      - name: Keep what was compiled
+        if: success() && steps.compiled.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
 
   windows:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
       - run: npm ci
+      # Compiling what Track depends on takes most of the time, and changes only with the lock files.
+      - name: Get what was compiled before
+        id: compiled
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            src-tauri/target
+          key: program-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: program-${{ runner.os }}-
       - name: Build the program
         run: npm run tauri build -- --no-bundle -- --locked
+      - name: Keep what was compiled
+        if: success() && steps.compiled.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            src-tauri/target
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
       # WebView2 takes no debugging port from a program's own environment here, because the runner is an administrator.
       - name: Let the check watch the window
         shell: pwsh
@@ -90,10 +135,14 @@ jobs:
         env:
           TRACK_CHECK_BY_POLICY: "1"
       - name: Compare the command-line runner with the window
+        timeout-minutes: 10
+        if: success() || failure()
         run: npm run test:app:runner -- src-tauri/target/release/openstage-track-cli.exe src-tauri/target/release/openstage-track.exe
         env:
           TRACK_CHECK_BY_POLICY: "1"
       - name: Play a course of each standard, and compare the runner again
+        timeout-minutes: 10
+        if: success() || failure()
         run: npm run test:app:standards -- src-tauri/target/release/openstage-track.exe src-tauri/target/release/openstage-track-cli.exe
         env:
           TRACK_CHECK_BY_POLICY: "1"

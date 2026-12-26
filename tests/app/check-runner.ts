@@ -37,6 +37,47 @@ async function run(args: string[], during?: (pid: number) => void) {
   return { code, text, problems };
 }
 
+/** The windows of a program that take up room on the screen, on Windows. Every Tauri program also has a window that counts
+    as visible to Windows but is transparent and 0 by 0 in size, so being visible is not enough. */
+function windowsOf(pid: number): string {
+  const script = `
+$ProgressPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
+Add-Type -IgnoreWarnings -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Screen {
+  public delegate bool Each(IntPtr window, IntPtr extra);
+  public struct Box { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr extra);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Box box);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
+  public static string Of(uint wanted) {
+    var found = new StringBuilder();
+    EnumWindows((window, extra) => {
+      uint pid;
+      Box box;
+      GetWindowThreadProcessId(window, out pid);
+      if (pid != wanted || !IsWindowVisible(window) || !GetWindowRect(window, out box)) return true;
+      if (box.Right <= box.Left || box.Bottom <= box.Top) return true;
+      var name = new StringBuilder(200);
+      GetClassName(window, name, 200);
+      found.AppendFormat("[{0} at {1},{2} to {3},{4}]", name, box.Left, box.Top, box.Right, box.Bottom);
+      return true;
+    }, IntPtr.Zero);
+    return found.ToString();
+  }
+}
+'@
+[Screen]::Of(${pid})`;
+  const found = spawnSync("powershell", ["-NoProfile", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { encoding: "utf8" });
+  assert.equal(found.status, 0, found.stderr);
+  return found.stdout.trim();
+}
+
 /** The same results without the clock, which is all that may differ. */
 const timeless = (value: unknown) => JSON.parse(JSON.stringify(value, (key, inner) => (key === "time" ? undefined : inner)));
 
@@ -64,9 +105,7 @@ try {
 
   let windows = "";
   const lookForWindows = (pid: number) => {
-    if (process.platform !== "win32") return;
-    const found = spawnSync("powershell", ["-NoProfile", "-Command", `Get-Process -Id ${pid} | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "[$($_.MainWindowTitle)]" }`], { encoding: "utf8" });
-    windows += found.stdout.trim();
+    if (process.platform === "win32") windows += windowsOf(pid);
   };
   const all = await run([course, "--report", file, "--report", page], lookForWindows);
   const report = JSON.parse(readFileSync(file, "utf8"));
