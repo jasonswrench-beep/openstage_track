@@ -37,6 +37,7 @@
       let focused = false;
       field.addEventListener("focus", () => (focused = true));
       field.focus();
+      const takesFocus = document.activeElement === field;
       const confirmed = confirm("Ready?");
       // Called by the popup.
       window.popupCame = () => api.LMSSetValue("cmi.core.lesson_location", "popup");
@@ -47,6 +48,7 @@
         const seen = {
           visible: document.visibilityState,
           animates: frames >= 5,
+          takesFocus,
           focused,
           confirmed,
           topInReach: canReach(window.top),

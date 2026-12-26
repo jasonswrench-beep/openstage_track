@@ -249,7 +249,7 @@ func browserFeatures(_ track: Track) throws {
     let data = track.data()
     return data.contains("prompt=") ? data : nil
   }
-  for feature in ["frame", "commands-refused", "stayed", "popup-api", "popup-confirm", "popup-closed", "confirm", "cancel", "prompt"] {
+  for feature in ["focus", "frame", "commands-refused", "stayed", "popup-api", "popup-confirm", "popup-closed", "confirm", "cancel", "prompt"] {
     try check(data.contains(";\(feature)=yes"), "in a course, \(feature) is right")
   }
 }
