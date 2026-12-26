@@ -4,7 +4,8 @@
 another program, for a **Test in Track** button. It plays the course in the same browser as Track's window, with the
 same code, so both give the same report for the same package, scenario and profile. Only the times differ.
 
-It works on Windows only for now.
+On a Mac the program is inside the app: `OpenStage Track.app/Contents/MacOS/openstage-track-cli`. Call it there by its
+whole path. Don't copy it out, because it uses the app's settings.
 
 ```
 openstage-track-cli course.zip --report report.html
@@ -43,7 +44,8 @@ instead. Its `outcome` is `pass`, `warning`, `fail` or `notRun`, and its fields 
 
 1. Find it. The installer puts `openstage-track-cli.exe` beside `openstage-track.exe`, and writes that folder to the
    default value of the registry key `HKEY_CURRENT_USER\Software\Jason Wrench\OpenStage Track`. If the key isn't there,
-   Track isn't installed.
+   Track isn't installed. On a Mac, ask Launch Services for the app `org.openstage.track`, and add
+   `Contents/MacOS/openstage-track-cli` to its path.
 2. Export the package to a temporary file.
 3. Start the runner with the package and `--report`, once with `.json` to read and once with `.html` to show. Pass each
    argument by itself, not one line of text, so that spaces in file names do no harm. Hide its console window, for

@@ -6,6 +6,10 @@
 //! Windows, so a caller could neither read its text nor wait for it.
 
 mod args;
+#[cfg(target_os = "macos")]
+mod mac_guard;
+#[cfg(target_os = "macos")]
+mod mac_hidden;
 mod navigation;
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -267,7 +271,10 @@ fn play_hidden(track: &Arc<Track>, runs: Vec<Run>, news: Receiver<()>) -> Result
     let track = Arc::clone(track);
     let setup = move |app: &mut App| {
         #[cfg(target_os = "macos")]
-        app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+        {
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            mac_hidden::stay_awake();
+        }
         let (tell_ready, ready) = channel();
         let window = hidden_window(app, tell_ready)?;
         let app = app.handle().clone();
@@ -286,7 +293,11 @@ fn play_hidden(track: &Arc<Track>, runs: Vec<Run>, news: Receiver<()>) -> Result
         });
         Ok(())
     };
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // The person may be typing in another program.
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(false);
+    builder
         .setup(setup)
         .build(tauri::generate_context!())
         .map_err(|error| format!("the hidden window for the course could not open: {error}"))?
@@ -328,6 +339,8 @@ fn hidden_window(app: &App, ready: Sender<()>) -> tauri::Result<WebviewWindow> {
     let window = builder.build()?;
     #[cfg(windows)]
     give_focus(&window)?;
+    #[cfg(target_os = "macos")]
+    window.with_webview(|view| mac_guard::keep_page(&mac_hidden::run_unseen(&view)))?;
     Ok(window)
 }
 
@@ -376,7 +389,13 @@ fn open_hidden(
         .on_download(|_, _| false)
         .build();
     match window {
-        Ok(window) => NewWindowResponse::Create { window },
+        Ok(window) => {
+            #[cfg(target_os = "macos")]
+            if let Err(error) = window.with_webview(|view| drop(mac_hidden::run_unseen(&view))) {
+                eprintln!("The course's own window may stand still: {error}");
+            }
+            NewWindowResponse::Create { window }
+        }
         Err(error) => {
             eprintln!("The course could not open a window of its own: {error}");
             NewWindowResponse::Deny

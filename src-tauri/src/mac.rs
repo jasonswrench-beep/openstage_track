@@ -1,5 +1,5 @@
-//! What a course expects of a browser and the Mac's web view leaves to the program: message boxes, windows that close
-//! themselves, and keeping a course in its frame. WebView2 does all of this by itself.
+//! What a course expects of a browser and the Mac's web view leaves to the program: message boxes, and windows that close
+//! themselves. WebView2 does this by itself. mac_guard.rs keeps a course in its frame.
 
 use block2::Block;
 use objc2::rc::Retained;
@@ -8,12 +8,12 @@ use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOn
 use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField};
 use objc2_foundation::{ns_string, NSPoint, NSRect, NSSize, NSString};
 use objc2_web_kit::{
-    WKFrameInfo, WKMediaCaptureType, WKNavigationAction, WKNavigationActionPolicy,
-    WKNavigationDelegate, WKPermissionDecision, WKSecurityOrigin, WKUIDelegate,
-    WKUserContentController, WKWebView, WKWebViewConfiguration, WKWindowFeatures,
+    WKFrameInfo, WKMediaCaptureType, WKNavigationAction, WKPermissionDecision, WKSecurityOrigin,
+    WKUIDelegate, WKUserContentController, WKWebView, WKWebViewConfiguration, WKWindowFeatures,
 };
 use tauri::webview::PlatformWebview;
-use tauri::Url;
+
+use crate::mac_guard::keep_page;
 
 struct Parts {
     /// Tauri's own object for the same job. It gets everything that is not handled here.
@@ -154,59 +154,6 @@ define_class!(
     }
 );
 
-define_class!(
-    #[unsafe(super(NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[ivars = Parts]
-    struct Navigation;
-
-    impl Navigation {
-        #[unsafe(method(respondsToSelector:))]
-        fn responds(&self, selector: Sel) -> bool {
-            let own: bool = unsafe { msg_send![super(self), respondsToSelector: selector] };
-            own || self.ivars().answers(selector)
-        }
-
-        #[unsafe(method(forwardingTargetForSelector:))]
-        fn forward(&self, _selector: Sel) -> *const AnyObject {
-            &*self.ivars().tauri
-        }
-    }
-
-    unsafe impl NSObjectProtocol for Navigation {}
-
-    unsafe impl WKNavigationDelegate for Navigation {
-        /// Tauri's handler isn't told whether the window or a frame in it is about to move, so it can't tell a course
-        /// that shows a web page in a frame from one that replaces Track's own page.
-        #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
-        fn decide(
-            &self,
-            view: &WKWebView,
-            action: &WKNavigationAction,
-            decide: &Block<dyn Fn(WKNavigationActionPolicy)>,
-        ) {
-            let whole_window = unsafe { action.targetFrame() }
-                .is_some_and(|frame| unsafe { frame.isMainFrame() });
-            let address = unsafe { action.request() }
-                .URL()
-                .and_then(|url| url.absoluteString())
-                .and_then(|url| Url::parse(&url.to_string()).ok());
-            if whole_window && !address.is_some_and(|url| crate::may_navigate(&url)) {
-                decide.call((WKNavigationActionPolicy::Cancel,));
-                return;
-            }
-            unsafe {
-                msg_send![
-                    &*self.ivars().tauri,
-                    webView: view,
-                    decidePolicyForNavigationAction: action,
-                    decisionHandler: decide
-                ]
-            }
-        }
-    }
-);
-
 /// A box that shows a course's words as plain text, and says whose they are.
 fn message_box(mtm: MainThreadMarker, message: &NSString, cancel: bool) -> Retained<NSAlert> {
     let alert = NSAlert::new(mtm);
@@ -235,14 +182,7 @@ pub fn set_up(view: PlatformWebview) {
     let windows: Retained<Windows> = unsafe { msg_send![super(windows), init] };
     unsafe { main.setUIDelegate(Some(ProtocolObject::from_ref(&*windows))) };
 
-    let navigation = unsafe { main.navigationDelegate() }.expect("Tauri sets a navigation handler");
-    let navigation = mtm.alloc::<Navigation>().set_ivars(Parts {
-        tauri: navigation.into(),
-        main: main.clone(),
-    });
-    let navigation: Retained<Navigation> = unsafe { msg_send![super(navigation), init] };
-    unsafe { main.setNavigationDelegate(Some(ProtocolObject::from_ref(&*navigation))) };
-
-    // The view holds these only weakly. Track has one window, so they may stay until the program ends.
-    std::mem::forget((windows, navigation));
+    // The view holds this only weakly. Track has one window, so it may stay until the program ends.
+    std::mem::forget(windows);
+    keep_page(&main);
 }

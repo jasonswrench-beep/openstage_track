@@ -40,10 +40,15 @@ jobs:
         run: |
           cd src-tauri/target/universal-apple-darwin/release/bundle/macos
           codesign --verify --deep --strict "OpenStage Track.app"
-          lipo -archs "OpenStage Track.app/Contents/MacOS/openstage-track"
+          for program in openstage-track openstage-track-cli; do
+            lipo "OpenStage Track.app/Contents/MacOS/$program" -verify_arch arm64 x86_64
+          done
           ditto -c -k --keepParent "OpenStage Track.app" "$GITHUB_WORKSPACE/OpenStage-Track-mac-test.zip"
       - name: Open the program and play courses in it
         run: tests/app/mac/check.sh "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app"
+      - name: Test a package with the command-line runner
+        if: success() || failure()
+        run: npm run test:app:runner -- "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app/Contents/MacOS/openstage-track-cli"
       - name: Keep the program
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
