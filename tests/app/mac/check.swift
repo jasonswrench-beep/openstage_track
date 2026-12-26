@@ -56,6 +56,19 @@ func picture(_ name: String) {
   capture.waitUntilExit()
 }
 
+/// Prints what the program's main thread is busy with.
+func explain(_ program: pid_t) {
+  let sample = Process()
+  let output = Pipe()
+  sample.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+  sample.arguments = ["\(program)", "1", "-mayDie"]
+  sample.standardOutput = output
+  sample.standardError = FileHandle.nullDevice
+  try? sample.run()
+  let report = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+  print(report.split(separator: "\n").drop { !$0.hasPrefix("Call graph") }.prefix(90).joined(separator: "\n"))
+}
+
 // MARK: The program
 
 let keys: [String: CGKeyCode] = [
@@ -89,6 +102,9 @@ final class Track {
   func get(_ id: String) throws -> AXUIElement { try waitFor("the element \(id)") { find(id) } }
 
   func says(_ id: String) -> String { find(id).map(words) ?? "" }
+
+  /// The learner data without spaces, because the page lets long names break at their dots.
+  func data() -> String { says("data").filter { !$0.isWhitespace } }
 
   func toFront() {
     NSRunningApplication(processIdentifier: process.processIdentifier)?.activate(options: [.activateAllWindows])
@@ -125,11 +141,12 @@ final class Track {
     print("ok: \(what) moves the focus to \(id)")
   }
 
-  /// Presses a button of a message box that a course shows.
+  /// Presses a button of a message box that a course shows. It looks at no other window, because the course's page
+  /// answers nothing while it waits for the box.
   func answer(_ message: String, with button: String) throws {
     let box = try waitFor("a message box that says: \(message)") {
       windows().first { window in
-        find(button: button, in: window) != nil && words(window).contains(message)
+        text(window, kAXDescriptionAttribute) == "alert" && find(button: button, in: window) != nil && words(window).contains(message)
       }
     }
     print("ok: a message box says: \(message)")
@@ -169,7 +186,7 @@ final class Track {
 func simple(_ track: Track) throws {
   try track.playByKeyboard()
   _ = try waitFor("the course to report that it is completed") {
-    track.says("data").contains("cmi.core.lesson_status") && track.says("data").contains("completed") ? true : nil
+    track.data().contains("cmi.core.lesson_statuscompleted") ? true : nil
   }
   try check(track.says("log").contains("LMSInitialize") && track.says("log").contains("LMSSetValue"), "the course plays and its calls are listed")
   picture("course")
@@ -203,8 +220,12 @@ func simple(_ track: Track) throws {
   let panel = { all(track.root).first { text($0, kAXIdentifierAttribute) == "open-panel" || text($0, kAXRoleAttribute) == kAXSheetRole } }
   _ = try waitFor("Command and O to ask for a file") { panel() }
   print("ok: Command and O asks for a file")
-  track.press("Escape")
-  _ = try waitFor("Escape to close the question") { panel() == nil ? true : nil }
+  // Another process draws the question, which takes a moment before it hears any keys.
+  _ = try waitFor("Escape to close the question") { () -> Bool? in
+    if panel() == nil { return true }
+    track.press("Escape")
+    return nil
+  }
 
   // The scenario bar starts with "First launch and clean exit" and the profile that follows the standard.
   try track.click("run")
@@ -225,11 +246,11 @@ func browserFeatures(_ track: Track) throws {
   picture("message-box")
   try track.answer("What is your name?", with: "OK")
   let data = try waitFor("the course's own findings") { () -> String? in
-    let data = track.says("data")
+    let data = track.data()
     return data.contains("prompt=") ? data : nil
   }
   for feature in ["frame", "commands-refused", "stayed", "popup-api", "popup-confirm", "popup-closed", "confirm", "cancel", "prompt"] {
-    try check(data.contains("\(feature)=yes"), "in a course, \(feature) is right")
+    try check(data.contains(";\(feature)=yes"), "in a course, \(feature) is right")
   }
 }
 
@@ -248,6 +269,8 @@ for (name, course, checks) in [("simple", simpleCourse, simple), ("browser-featu
     print("FAILED: \(error)")
     picture("failed-\(name)")
     if let track {
+      print(track.process.isRunning ? "The program is running." : "The program ended with \(track.process.terminationStatus).")
+      if track.process.isRunning { explain(track.process.processIdentifier) }
       print("The window says:", track.windows().map(words).joined(separator: "\n").prefix(6000))
       if track.process.isRunning { track.process.terminate() }
     }
