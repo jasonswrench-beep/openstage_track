@@ -47,8 +47,9 @@ jobs:
         run: npm run tauri build -- --target universal-apple-darwin --bundles app -- --locked
         env:
           APPLE_SIGNING_IDENTITY: "-"
+      # Also when only packing failed: the joined program is there once both kinds have compiled.
       - name: Keep what was compiled
-        if: success() && steps.compiled.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.compiled.outputs.cache-hit != 'true' && hashFiles('src-tauri/target/universal-apple-darwin/release/openstage-track') != '' }}
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |

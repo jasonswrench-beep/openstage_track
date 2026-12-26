@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "build": {
-    "beforeBundleCommand": "sh src-tauri/join-mac-runner.sh"
+    "beforeBundleCommand": "sh src-tauri/prepare-mac-runner.sh"
   },
   "bundle": {
     "targets": ["app", "dmg"],
