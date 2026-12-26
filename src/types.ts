@@ -87,6 +87,9 @@ export interface OpenedPackage {
 export interface CourseUpdate {
   /** Which log this is. A lesson played by hand and each scenario run have their own. */
   source: number;
+  byHand: boolean;
+  /** The lesson that a SCORM 2004 course opened last in `log`, which can be another than the one asked for. */
+  item: number | null;
   log: LogEntry[];
   data: { values: Record<string, string> };
 }

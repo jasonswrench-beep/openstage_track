@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use track_server::{Course, Kind, Sco, TrackServer};
 
-use crate::scenario::Overrides;
+use crate::scenario::{Overrides, Setting};
 use crate::words::{CMI5, SCORM_12, SCORM_2004, Vocabulary, XAPI};
 
 /// What a scenario plays.
@@ -80,6 +80,17 @@ impl Lesson {
                 words.standard
             )
         })
+    }
+
+    /// Whether the package gives the lesson this.
+    pub(crate) fn sets(&self, setting: Setting) -> bool {
+        let Self::Sco(sco) = self else {
+            return false;
+        };
+        let value = match setting {
+            Setting::TimeLimit => &sco.max_time_allowed,
+        };
+        value.as_ref().is_some_and(|value| !value.trim().is_empty())
     }
 
     pub(crate) fn ready(&self, changes: &Overrides) -> Ready {

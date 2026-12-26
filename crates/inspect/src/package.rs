@@ -4,7 +4,7 @@ use std::{
     collections::HashMap,
     fmt,
     fs::{self, File, OpenOptions},
-    io::{self, BufReader, Read},
+    io::{self, BufReader, Read, Seek},
     path::Path,
 };
 
@@ -46,18 +46,32 @@ pub fn open_file(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+/// Whether the file begins as zip files do. Leaves it at its beginning.
+fn starts_as_zip(file: &mut File) -> bool {
+    let mut start = [0; 2];
+    let read = file.read_exact(&mut start);
+    file.rewind().is_ok() && read.is_ok() && start == *b"PK"
+}
+
 impl Package {
     /// Opens the zip and checks its structure. Returns `None` when there is
     /// nothing further to look at.
-    pub fn open(file: File, limits: &Limits, report: &mut Report) -> Option<Self> {
+    pub fn open(mut file: File, limits: &Limits, report: &mut Report) -> Option<Self> {
         let zip_error = |report: &mut Report, code, message| {
             report.add(code, Severity::Error, None, None, None, message);
         };
+        let zipped = starts_as_zip(&mut file);
         let mut archive = match ZipArchive::new(BufReader::new(file)) {
             Ok(archive) => archive,
-            Err(error) => {
-                let message = format!("This is not a readable zip file: {error}.");
-                zip_error(report, Code::ZipInvalid, message);
+            Err(_) => {
+                let message = if zipped {
+                    "This zip file is damaged or incomplete, so it can't be opened. Export the \
+                     course again, or download the file again."
+                } else {
+                    "This is not a zip file, whatever its name says. A course package is the zip \
+                     file that the authoring tool exports."
+                };
+                zip_error(report, Code::ZipInvalid, message.into());
                 return None;
             }
         };

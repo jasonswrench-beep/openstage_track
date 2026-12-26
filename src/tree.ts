@@ -3,9 +3,9 @@ import type { TreeNode } from "./types.ts";
 
 /**
  * Fills the package pane with a tree that works by keyboard: arrows, Home, End, and typing the start of a name to move;
- * Enter or Space to choose.
+ * Enter or Space to choose. Returns a function that marks a node as chosen without choosing it.
  */
-export function showTree(body: HTMLElement, nodes: TreeNode[], onChoose: (node: TreeNode) => void): void {
+export function showTree(body: HTMLElement, nodes: TreeNode[], onChoose: (node: TreeNode) => void): (id: string) => void {
   const tree = el("ul", { role: "tree", "aria-labelledby": "tree-heading" });
   const nodeOf = new Map<HTMLElement, TreeNode>();
 
@@ -36,9 +36,12 @@ export function showTree(body: HTMLElement, nodes: TreeNode[], onChoose: (node: 
     item.tabIndex = 0;
     item.focus();
   };
-  const choose = (item: HTMLElement) => {
+  const mark = (item: HTMLElement) => {
     tree.querySelector('[aria-selected="true"]')?.setAttribute("aria-selected", "false");
     item.setAttribute("aria-selected", "true");
+  };
+  const choose = (item: HTMLElement) => {
+    mark(item);
     onChoose(nodeOf.get(item)!);
   };
   const expand = (item: HTMLElement, open: boolean) => item.setAttribute("aria-expanded", String(open));
@@ -83,4 +86,11 @@ export function showTree(body: HTMLElement, nodes: TreeNode[], onChoose: (node: 
   body.removeAttribute("role");
   body.removeAttribute("aria-labelledby");
   body.replaceChildren(tree);
+
+  return (id) => {
+    const item = [...nodeOf.keys()].find((item) => nodeOf.get(item)!.id === id);
+    if (!item) return;
+    mark(item);
+    for (let parent = parentOf(item); parent; parent = parentOf(parent)) expand(parent, true);
+  };
 }

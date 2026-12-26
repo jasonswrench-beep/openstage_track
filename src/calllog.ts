@@ -1,4 +1,4 @@
-import { el } from "./dom.ts";
+import { brief, el } from "./dom.ts";
 import type { LogEntry } from "./types.ts";
 
 /** The time of day in UTC, to the millisecond, as the log records it. */
@@ -38,7 +38,7 @@ export function showLog(body: HTMLElement): (entries: LogEntry[]) => void {
     // Follow new lines only if the end was already in view, so reading an earlier line is not interrupted.
     const following = body.scrollHeight - body.scrollTop - body.clientHeight < 8;
     for (const entry of entries) {
-      const cells = describe(entry).map((text) => el("td", {}, text));
+      const cells = describe(entry).map((text) => el("td", {}, brief(text)));
       if ("warnings" in entry) {
         for (const warning of entry.warnings) cells[0].append(el("p", { class: "warning" }, `⚠ Warning: ${warning.message} (${warning.code})`));
       }

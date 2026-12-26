@@ -13,6 +13,9 @@ Choose **Open package**, then a lesson. Choosing the lesson again continues the 
 an LMS. **Start over** begins a new attempt; in a cmi5 or xAPI
 course, that starts the whole course over.
 
+**Problems** lists what is wrong with the package as soon as it opens. While you play it, warnings about what the course
+does join that list, with the line of the call log to look at.
+
 For cmi5 and xAPI courses, **Statements** beside the call log lists every statement the course sent, says what is wrong
 with it, and filters by verb, actor and time. **Export JSON** saves the ones shown that the store accepted. Statements
 stay on this computer, and are gone when the package closes unless you export them.

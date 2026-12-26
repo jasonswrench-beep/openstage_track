@@ -326,7 +326,10 @@ impl<'a> Checker<'a> {
             ),
             Lookup::Missing => (
                 Code::FileMissing,
-                format!("\"{decoded}\" is the launch file but is not in the package."),
+                format!(
+                    "\"{decoded}\" is the launch file but is not in the package. Export the course \
+                     again, or add the file to the package."
+                ),
             ),
         };
         self.add(code, Severity::Error, node, &decoded, message);

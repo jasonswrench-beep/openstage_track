@@ -407,6 +407,19 @@ td {
   color: var(--muted);
 }
 
+.long summary {
+  cursor: pointer;
+}
+
+.long .more {
+  text-decoration: underline;
+}
+
+/* The whole text says what the beginning says. */
+.long[open] .more {
+  display: none;
+}
+
 .failed td:last-child,
 .warning {
   color: var(--danger);

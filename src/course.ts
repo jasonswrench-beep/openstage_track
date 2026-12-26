@@ -3,12 +3,12 @@ import { listen } from "@tauri-apps/api/event";
 import { showLog } from "./calllog.ts";
 import { showData } from "./datamodel.ts";
 import { el } from "./dom.ts";
-import { showFindings } from "./findings.ts";
+import { addPlayProblems, type PlayProblem, showFindings } from "./findings.ts";
 import { commandKey, pressOf } from "./keys.ts";
 import type { KeyPress } from "./panes.ts";
 import { setUpStatements } from "./statements.ts";
 import { showTree } from "./tree.ts";
-import type { CourseUpdate, Group, LaunchItem, OpenedPackage, TreeNode } from "./types.ts";
+import type { CourseUpdate, Finding, Group, LaunchItem, OpenedPackage, TreeNode } from "./types.ts";
 
 /** How long a closed course gets to report its last calls before the program is told that it has gone. */
 const LAST_CALLS = 1000;
@@ -76,7 +76,12 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   const clear = (body: HTMLElement) => body.replaceChildren(...blank.get(body)!);
 
   let items: LaunchItem[] = [];
+  let findings: Finding[] = [];
+  let playProblems: PlayProblem[] = [];
+  /** The lesson that a person chose, and the one that plays. SCORM 2004 rules can open another one. */
+  let asked: number | null = null;
   let playing: number | null = null;
+  let markLesson = (_: string) => {};
   let frame: HTMLIFrameElement | null = null;
   let ending: ReturnType<typeof setTimeout> | undefined;
 
@@ -98,6 +103,22 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     clear(byId("log"));
   };
 
+  const showProblems = () => {
+    byId("problems-heading").textContent = `Problems (${findings.length + playProblems.length})`;
+    showFindings(byId("problems"), findings, playProblems);
+  };
+
+  /** Shows which lesson plays now that the course has opened another one by itself. */
+  const follow = (item: number) => {
+    if (playing === null || item === playing) return;
+    playing = item;
+    const title = titleOf(items[item]);
+    if (frame) frame.title = title;
+    markLesson(String(item));
+    listeners.play(item);
+    say(`Playing ${title}. Press ${commandKey} 2 to go to it.`);
+  };
+
   const update = async () => {
     changed = true;
     if (updating) return;
@@ -106,7 +127,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
       while (changed) {
         changed = false;
         const asked = generation;
-        const { source: now, log, data } = await invoke<CourseUpdate>("course_update", { source, first: nextLine });
+        const { source: now, byHand, item, log, data } = await invoke<CourseUpdate>("course_update", { source, first: nextLine });
         if (asked !== generation) {
           changed = true;
           continue;
@@ -114,11 +135,19 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
         if (now !== source) {
           source = now;
           startLog();
+          // The log of the lessons played by hand now comes from its beginning. A scenario shows its warnings in its results.
+          if (byHand) playProblems = [];
         }
+        if (item !== null) follow(item);
         if (log.length > 0) {
           addLines ??= showLog(byId("log"));
           addLines(log);
           nextLine = log.at(-1)!.index + 1;
+          if (byHand) {
+            const found = addPlayProblems(playProblems, log);
+            showProblems();
+            if (found.length > 0) say(`Problem found while playing: ${found.map(({ message }) => message).join(" ")}`);
+          }
         }
         if (Object.keys(data.values).length > 0) showData(byId("data"), data.values);
         await statements.update();
@@ -158,7 +187,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     const title = titleOf(items[item]);
     try {
       const url = await invoke<string>("play", { item, newAttempt });
-      playing = item;
+      playing = asked = item;
       showFrame(el("iframe", { title, src: url, allow: "autoplay; fullscreen" }));
       listeners.play(item);
       say(`Playing ${title}. Press ${commandKey} 2 to go to it.`);
@@ -172,13 +201,15 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     source = 0;
     startLog();
     items = opened.report.items;
+    findings = opened.report.findings;
+    playProblems = [];
     showFrame(null);
     const usesStatements = opened.report.standard === "cmi5" || opened.report.standard === "xapi";
     listeners.open(opened.cannotPlay === null ? items.map(titleOf) : [], !usesStatements);
     statements.reset(usesStatements);
 
     if (opened.cannotPlay === null) {
-      showTree(tree, [treeOf(opened)], (node) => {
+      markLesson = showTree(tree, [treeOf(opened)], (node) => {
         if (/^\d+$/.test(node.id)) void play(Number(node.id));
       });
     } else {
@@ -190,10 +221,8 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
 
     saveButton.hidden = false;
     saved("");
-    const { findings } = opened.report;
-    byId("problems-heading").textContent = `Problems (${findings.length})`;
     byId("problems-heading").hidden = byId("problems").hidden = false;
-    showFindings(byId("problems"), findings);
+    showProblems();
     say(`${opened.name} is open. ${findings.length === 1 ? "1 problem" : `${findings.length || "No"} problems`} found.`);
   };
 
@@ -253,7 +282,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   });
 
   startOver.addEventListener("click", () => {
-    if (playing !== null) void play(playing, true);
+    if (playing !== null && asked !== null) void play(asked, true);
   });
   closeCourse.addEventListener("click", () => {
     closePlayed();

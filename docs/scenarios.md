@@ -81,6 +81,7 @@ Conditions look at the latest visit, which starts at the last `open`.
 | `{ "noErrors": true }` | The LMS accepted every call. In SCORM 2004, reading a value that is not set yet gives error 403, which doesn't count here. |
 | `{ "screen": { "shows": ["Well done"] } }` | The course shows one of these texts. |
 | `{ "screen": { "sameAsLastVisit": true } }` | At least 80 percent of the words are the same as when the learner last left. |
+| `{ "packageSets": "timeLimit" }` | The package itself gives the lesson a time limit, whatever `course` in the scenario says. |
 | `{ "any": [ ... ] }` | Any one of several conditions is true. |
 
 While the course is open, a value is what the course set. After `close` it is what the LMS saved, which can be less.

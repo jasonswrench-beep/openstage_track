@@ -125,7 +125,15 @@ pub enum Condition {
     /// Whether the LMS accepted every call.
     NoErrors(bool),
     Screen(ScreenTest),
+    /// The package itself gives the lesson this, whatever the scenario puts in its place.
+    PackageSets(Setting),
     Any(Vec<Condition>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Setting {
+    TimeLimit,
 }
 
 /// Tests a value as the course set it or, once the course is closed, as the LMS

@@ -475,6 +475,13 @@ fn finds_damaged_and_repeated_entries() {
     let report = Fixture::from_bytes(&repeated).inspect();
     assert_eq!(codes(&report), [Code::ZipInvalid]);
 
+    let cut_off = &repeated[..repeated.len() / 2];
+    for (bytes, reason) in [(cut_off, "damaged or incomplete"), (b"text", "not a zip")] {
+        let report = Fixture::from_bytes(bytes).inspect();
+        assert_eq!(codes(&report), [Code::ZipInvalid]);
+        assert!(report.findings[0].message.contains(reason));
+    }
+
     let report = Fixture::with_entry("INDEX.html", b"x").inspect();
     assert_eq!(codes(&report), [Code::PathCaseCollision]);
 }

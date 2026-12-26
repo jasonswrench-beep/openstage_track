@@ -162,6 +162,23 @@ test("a scenario that needs what a standard lacks says so instead of failing", a
   await expect(page.locator("#notice")).toHaveText("The scenario can't run: it sets a time limit, and xAPI has nothing to tell a course about that.");
 });
 
+test("Track marks the lesson that the course's rules open, not the one that was clicked", async ({ page, bridge }, info) => {
+  await open(page, bridge, "scorm2004/good/navigation-buttons.zip");
+  const marked = page.getByRole("treeitem", { selected: true });
+  const lesson = page.getByLabel("Lesson", { exact: true });
+  const shows = async (title: string) => {
+    await expect(marked).toHaveText(title);
+    await expect(lesson.locator("option:checked")).toHaveText(title);
+    await expect(page.locator("#course iframe")).toHaveAttribute("title", title);
+    await expect(page.locator("#announce")).toContainText(`Playing ${title}.`);
+  };
+  await page.getByRole("treeitem", { name: "Lesson 3" }).click();
+  await shows("Lesson 1");
+  await page.screenshot({ path: info.outputPath("rules.png") });
+  await page.frameLocator("#course iframe").getByRole("button", { name: "Continue" }).click();
+  await shows("Lesson 2");
+});
+
 test("a lesson that the course locks at first doesn't count against the course", async ({ page, bridge, folder }) => {
   await open(page, bridge, "scorm2004/good/unlocked-lesson-4th.zip");
   await page.getByLabel("Lesson", { exact: true }).selectOption("Lesson 2");

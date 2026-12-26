@@ -1,4 +1,4 @@
-import { el } from "./dom.ts";
+import { brief, el } from "./dom.ts";
 
 /** Lets a long element name, such as cmi.student_data.max_time_allowed, wrap after a dot or underscore. */
 const breakable = (name: string) => name.split(/(?<=[._])/).flatMap((part, at) => (at ? [el("wbr"), part] : [part]));
@@ -6,6 +6,10 @@ const breakable = (name: string) => name.split(/(?<=[._])/).flatMap((part, at) =
 /** Fills the learner data pane with every element and its current value. Call it again whenever they change. */
 export function showData(body: HTMLElement, values: Record<string, string>): void {
   const { scrollTop } = body;
+  // What the person opened, and where the focus is, must outlast new values.
+  const nameOf = (node: Element) => node.closest("tr")!.querySelector("th")!.textContent!;
+  const open = new Set([...body.querySelectorAll("details[open]")].map(nameOf));
+  const focused = body.contains(document.activeElement) && document.activeElement!.localName === "summary" ? nameOf(document.activeElement!) : null;
   body.replaceChildren(
     el(
       "table",
@@ -15,10 +19,15 @@ export function showData(body: HTMLElement, values: Record<string, string>): voi
         "tbody",
         {},
         ...Object.entries(values).map(([name, value]) =>
-          el("tr", {}, el("th", { scope: "row" }, ...breakable(name)), value === "" ? el("td", { class: "blank" }, "(empty)") : el("td", {}, value)),
+          el("tr", {}, el("th", { scope: "row" }, ...breakable(name)), value === "" ? el("td", { class: "blank" }, "(empty)") : el("td", {}, brief(value))),
         ),
       ),
     ),
   );
+  for (const details of body.querySelectorAll("details")) {
+    const name = nameOf(details);
+    details.open = open.has(name);
+    if (name === focused) details.querySelector("summary")!.focus({ preventScroll: true });
+  }
   body.scrollTop = scrollTop;
 }

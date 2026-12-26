@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use track_server::{LogEntry, Record};
 
-use crate::scenario::{CallTest, Condition, Number, ScreenTest, ValueTest};
+use crate::lesson::Lesson;
+use crate::scenario::{CallTest, Condition, Number, ScreenTest, Setting, ValueTest};
 use crate::words::{Function, Vocabulary};
 
 /// Part of the text that must be the same for two screens to count as alike.
@@ -12,6 +13,8 @@ const ALIKE: f64 = 0.8;
 /// What a condition is tested against.
 pub struct Facts<'a> {
     pub words: &'a Vocabulary,
+    /// As the package has it, without the scenario's changes.
+    pub lesson: &'a Lesson,
     pub values: &'a BTreeMap<String, String>,
     /// The latest visit's part of the log.
     pub log: &'a [LogEntry],
@@ -84,6 +87,7 @@ impl Condition {
             Self::NotWarned(codes) => facts.not_warned(codes),
             Self::NoErrors(wanted) => Ok(facts.no_errors(*wanted)),
             Self::Screen(test) => facts.screen(test),
+            Self::PackageSets(setting) => Ok(facts.package_sets(*setting)),
             Self::Any(conditions) => Ok(facts.any(conditions)),
         };
         verdict.unwrap_or_else(Verdict::not_applicable)
@@ -152,6 +156,16 @@ impl Facts<'_> {
             quote(value)
         };
         Ok(Verdict::new(holds, format!("{name} {expected}"), actual).at(setter))
+    }
+
+    fn package_sets(&self, setting: Setting) -> Verdict {
+        let what = match setting {
+            Setting::TimeLimit => "a time limit",
+        };
+        let sets = self.lesson.sets(setting);
+        let actual = if sets { "it does" } else { "it does not" };
+        let expected = format!("the package gives this lesson {what}");
+        Verdict::new(sets, expected, actual)
     }
 
     fn number(&self, number: &Number) -> Result<(f64, String), String> {

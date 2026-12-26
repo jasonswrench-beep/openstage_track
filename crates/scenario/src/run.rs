@@ -389,6 +389,7 @@ impl Session<'_> {
         };
         Ok(condition.test(&Facts {
             words: self.plan.lesson.words(),
+            lesson: self.plan.lesson,
             values: &self.values(),
             log: &self.server.log_from(self.visit_start),
             screen: &screen,

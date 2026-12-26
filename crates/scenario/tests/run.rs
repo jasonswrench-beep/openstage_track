@@ -156,6 +156,32 @@ fn numbers_are_compared_as_numbers_and_missing_things_are_skipped() {
 }
 
 #[test]
+fn a_check_can_depend_on_a_time_limit_in_the_package() {
+    let steps = json!([
+        { "do": "open" },
+        { "do": "check", "name": "x", "otherwise": "warning", "onlyIf": { "packageSets": "timeLimit" },
+          "that": { "called": { "function": "getValue", "element": "timeLimit" } } },
+    ]);
+    let mut scenario = scenario(steps).unwrap();
+    scenario.course.time_limit_seconds = Some(10);
+    let run_with = |limit: Option<&str>| {
+        let folder = tempfile::tempdir().unwrap();
+        let mut sco = Sco::new("a", "index.html");
+        sco.max_time_allowed = limit.map(Into::into);
+        let plan = Plan {
+            root: folder.path(),
+            lesson: &Lesson::Sco(Box::new(sco)),
+            scenario: &scenario,
+            profile: &Profile::default(),
+        };
+        outcomes(&run(&plan, &actor(json!({}), json!({}))).result)
+    };
+    // The scenario's own limit doesn't count.
+    assert_eq!(run_with(None), [StepOutcome::Skipped]);
+    assert_eq!(run_with(Some("0000:30:00")), [StepOutcome::Warning]);
+}
+
+#[test]
 fn a_step_for_a_person_ends_the_run_when_there_is_none() {
     let steps = json!([
         { "do": "open" },

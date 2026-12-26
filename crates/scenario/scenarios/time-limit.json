@@ -30,7 +30,10 @@
         }
       },
       "seconds": 5,
-      "otherwise": "warning"
+      "otherwise": "warning",
+      "onlyIf": {
+        "packageSets": "timeLimit"
+      }
     },
     {
       "do": "wait",

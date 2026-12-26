@@ -3,6 +3,7 @@
 
 mod library;
 mod scenarios;
+mod unpacked;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,12 +17,12 @@ use openstage_report::{Format, Results};
 use openstage_scenario::Lesson;
 pub use scenarios::{Learner, RunStatus, StepStatus};
 use serde::Serialize;
-use tempfile::TempDir;
 pub use track_server::StatementEntry;
 use track_server::{
-    Activity, Block, Course, DataSnapshot, Kind, LogEntry, MoveOn, Sco, Scorm2004, Settings,
-    TrackServer,
+    Activity, Block, Course, DataSnapshot, Kind, LogEntry, MoveOn, Record, Sco, Scorm2004,
+    Settings, TrackServer,
 };
+use unpacked::Unpacked;
 
 /// What the window shows after opening a package. All text comes from the
 /// package, so show it as text and never as HTML.
@@ -37,10 +38,17 @@ pub struct Opened {
 
 /// New log lines and the current data-model values.
 #[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Update {
     /// Which log this is. A lesson played by hand and each scenario run have their
     /// own, and `log` starts from its beginning when this number changes.
     pub source: u64,
+    /// Whether it is the log of the lessons played by hand.
+    pub by_hand: bool,
+    /// The lesson that opened last in `log` since the latest [`play`](Track::play),
+    /// as its place in `report.items`. SCORM 2004 rules can open another one than
+    /// was asked for.
+    pub item: Option<usize>,
     pub log: Vec<LogEntry>,
     pub data: DataSnapshot,
 }
@@ -68,10 +76,12 @@ struct Player {
     // Fields drop in this order, so the server stops before its folder goes.
     server: TrackServer,
     source: u64,
+    /// The item that was asked for last, and where the log was then.
+    asked: Option<(usize, usize)>,
     /// Present for cmi5 and xAPI, which the server launches in another way.
     course: Option<Arc<Course>>,
     // Shared, because a scenario that is stopping still uses it for a moment.
-    folder: Arc<TempDir>,
+    folder: Arc<Unpacked>,
 }
 
 /// The package a person chose, and the one that is open.
@@ -144,7 +154,8 @@ impl Track {
         let mut open = lock(&self.open);
         let package = open.as_mut().ok_or_else(nothing_open)?;
         package.runs.make_way()?;
-        let player = package.player.as_ref().ok_or_else(nothing_open)?;
+        let player = package.player.as_mut().ok_or_else(nothing_open)?;
+        player.asked = Some((item, player.server.log().len()));
         match player.lesson(&package.report, item) {
             Some(Lesson::Activity { course, at }) => {
                 player.server.launch_activity(&course, at, new_attempt)
@@ -161,12 +172,20 @@ impl Track {
     pub fn update(&self, source: u64, first: usize) -> Update {
         let open = lock(&self.open);
         let shown = open.as_ref().and_then(OpenPackage::shown);
-        shown.map_or_else(Update::default, |(now, shown)| Update {
-            source: now,
-            log: shown
-                .server()
-                .log_from(if now == source { first } else { 0 }),
-            data: shown.server().data(),
+        shown.map_or_else(Update::default, |(now, shown)| {
+            let first = if now == source { first } else { 0 };
+            let log = shown.server().log_from(first);
+            let by_hand = matches!(shown, Shown::ByHand(_));
+            Update {
+                source: now,
+                by_hand,
+                item: open
+                    .as_ref()
+                    .filter(|_| by_hand)
+                    .and_then(|package| package.opened_in(&log)),
+                log,
+                data: shown.server().data(),
+            }
         })
     }
 
@@ -269,9 +288,7 @@ impl Track {
 
 impl Player {
     fn start(package: &Path, report: &Report) -> Result<Self, String> {
-        let folder = tempfile::Builder::new()
-            .prefix("openstage-track-")
-            .tempdir()
+        let folder = Unpacked::new()
             .map_err(|error| format!("Track could not make a temporary folder: {error}."))?;
         openstage_inspect::extract_file(package, folder.path(), &Limits::default())
             .map_err(|error| format!("Track can't unpack this package: {error}"))?;
@@ -280,6 +297,7 @@ impl Player {
         Ok(Self {
             server,
             source: next_source(),
+            asked: None,
             course: course(report).map(Arc::new),
             folder: Arc::new(folder),
         })
@@ -312,6 +330,18 @@ impl Shown<'_> {
 }
 
 impl OpenPackage {
+    /// The SCORM 2004 lesson that opened last in these lines of the log.
+    fn opened_in(&self, log: &[LogEntry]) -> Option<usize> {
+        let (asked, start) = self.player.as_ref()?.asked?;
+        let launched = |entry: &&LogEntry| {
+            entry.index >= start && matches!(entry.record, Record::Launched { .. })
+        };
+        let entry = log.iter().rev().find(launched)?;
+        let mut courses = self.report.courses.iter();
+        let course = courses.find(|course| course.root.find(asked).is_some())?;
+        course.root.with_id(&entry.sco)?.item
+    }
+
     /// The server whose log and data the window shows, and the number of its log.
     fn shown(&self) -> Option<(u64, Shown<'_>)> {
         if let Some((source, server)) = self.runs.shown() {
@@ -357,6 +387,9 @@ fn sco_for(report: &Report, at: usize) -> Option<Sco> {
         .find_map(|course| Some((course, course.root.find(at)?)));
     if let Some((course, activity)) = found {
         sco.id.clone_from(&activity.id);
+        // Here the manifest gives it with the sequencing rules, not with the item.
+        sco.max_time_allowed
+            .clone_from(&activity.sequencing.time_limit);
         sco.scorm2004 = Some(Scorm2004 {
             edition: edition.into(),
             course: serde_json::to_value(course).ok()?,

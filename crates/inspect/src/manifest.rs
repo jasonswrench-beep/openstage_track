@@ -1114,7 +1114,10 @@ impl<'a> Checker<'a> {
                 ),
                 None => (
                     Code::FileMissing,
-                    format!("\"{decoded}\" is listed in the manifest but is not in the package."),
+                    format!(
+                        "\"{decoded}\" is listed in the manifest but is not in the package. Export \
+                         the course again, or add the file to the package."
+                    ),
                 ),
             };
             self.add(code, Severity::Error, node, &decoded, message);

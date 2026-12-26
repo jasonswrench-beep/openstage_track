@@ -57,6 +57,14 @@ impl Activity {
         }
         self.children.iter().find_map(|child| child.find(item))
     }
+
+    /// The activity, here or below, with this id.
+    pub fn with_id(&self, id: &str) -> Option<&Self> {
+        if self.id == id {
+            return Some(self);
+        }
+        self.children.iter().find_map(|child| child.with_id(id))
+    }
 }
 
 /// When progress alone decides completion.

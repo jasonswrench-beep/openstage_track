@@ -72,7 +72,7 @@ for (const [standard, folder] of [["SCORM 1.2", packages], ["SCORM 2004", packag
         // One line for opening the course, then one for each call.
         await expect(lines(page)).toHaveCount(before + 1 + calls.length);
         await expect(page.frameLocator("#course iframe").frameLocator("iframe").locator("body")).toBeVisible();
-        const rows = await lines(page).evaluateAll((all) => all.map((row) => [...row.querySelectorAll("td")].map((cell) => cell.firstChild?.textContent ?? "")));
+        const rows = await lines(page).evaluateAll((all) => all.map((row) => [...row.querySelectorAll("td")].map((cell) => (cell.querySelector("details > div") ?? cell.firstChild)?.textContent ?? "")));
         const made = rows.slice(before + 1).map((cells) => [cells[2], cells[3]]);
         const spell = (text: Text) => JSON.stringify(typeof text === "string" ? text : text.repeat.repeat(text.times));
         expect(made).toEqual(calls.map(([call, ...given]) => [call, given.map(spell).join(", ")]));
@@ -83,6 +83,40 @@ for (const [standard, folder] of [["SCORM 1.2", packages], ["SCORM 2004", packag
       expect(warnings.map((text) => /\(([\w-]+)\)$/.exec(text)?.[1])).toEqual(runtime.map(({ code }) => code));
     });
   }
+});
+
+test("a problem found while playing is listed with the others, and a long value is cut short", async ({ page, bridge }, info) => {
+  await page.goto("/");
+  await open(page, bridge, "broken/runtime-suspend-data-too-long.zip");
+  const heading = page.locator("#problems-heading");
+  await expect(heading).toHaveText("Problems (0)");
+  await lessons(page).first().click();
+  await expect(heading).toHaveText("Problems (1)");
+  await expect(page.locator("#problems li")).toContainText("Found while playing, call log line");
+  await expect(page.locator("#announce")).toContainText("Problem found while playing: ");
+  const long = page.locator("#log details");
+  await expect(long.locator("div")).toBeHidden();
+  expect((await page.locator("#log tr", { has: page.locator("details") }).boundingBox())!.height).toBeLessThan(150);
+  await page.screenshot({ path: info.outputPath("problem.png") });
+  await long.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(long.locator("div")).toBeVisible();
+
+  // The same value in the learner data stays open while other values change.
+  const data = page.locator("#data details");
+  await data.locator("summary").click();
+  await lessons(page).first().click();
+  await expect(value(page, "cmi.core.total_time")).toHaveText("0000:01:00.00");
+  await expect(data).toHaveAttribute("open", "");
+  await expect(page.locator("#problems li")).toContainText("and 1 more");
+  await expect(heading).toHaveText("Problems (1)");
+  // The disabled rule is explained in window.spec.ts.
+  const found = await new AxeBuilder({ page }).exclude("#course iframe").disableRules(["label-content-name-mismatch"]).analyze();
+  expect(found.violations).toEqual([]);
+
+  // Another package starts with a clean list.
+  await open(page, bridge, "good/single-sco.zip");
+  await expect(heading).toHaveText("Problems (0)");
 });
 
 test("a lesson plays, resumes, starts over and closes", async ({ page, bridge }) => {
