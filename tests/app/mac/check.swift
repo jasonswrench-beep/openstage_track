@@ -141,11 +141,12 @@ final class Track {
     print("ok: \(what) moves the focus to \(id)")
   }
 
-  /// Presses a button of a message box that a course shows.
+  /// Presses a button of a message box that a course shows. It looks at no other window, because the course's page
+  /// answers nothing while it waits for the box.
   func answer(_ message: String, with button: String) throws {
     let box = try waitFor("a message box that says: \(message)") {
       windows().first { window in
-        find(button: button, in: window) != nil && words(window).contains(message)
+        text(window, kAXDescriptionAttribute) == "alert" && find(button: button, in: window) != nil && words(window).contains(message)
       }
     }
     print("ok: a message box says: \(message)")
@@ -219,8 +220,12 @@ func simple(_ track: Track) throws {
   let panel = { all(track.root).first { text($0, kAXIdentifierAttribute) == "open-panel" || text($0, kAXRoleAttribute) == kAXSheetRole } }
   _ = try waitFor("Command and O to ask for a file") { panel() }
   print("ok: Command and O asks for a file")
-  track.press("Escape")
-  _ = try waitFor("Escape to close the question") { panel() == nil ? true : nil }
+  // Another process draws the question, which takes a moment before it hears any keys.
+  _ = try waitFor("Escape to close the question") { () -> Bool? in
+    if panel() == nil { return true }
+    track.press("Escape")
+    return nil
+  }
 
   // The scenario bar starts with "First launch and clean exit" and the profile that follows the standard.
   try track.click("run")
