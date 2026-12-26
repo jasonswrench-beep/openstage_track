@@ -122,7 +122,8 @@ try {
   const popup = join(folder, "popup.json");
   const arrived = { do: "check", name: "The popup reaches the course", that: { value: { element: "location", is: "popup" } }, seconds: 10 };
   writeFileSync(popup, JSON.stringify({ id: "popup", name: "Popup", steps: [{ do: "open" }, { do: "click", target: "text=Open popup" }, arrived, { do: "close" }] }));
-  assert.equal((await run([course, "--scenario", popup, "--report", file], lookForWindows)).code, 0);
+  const opened = await run([course, "--scenario", popup, "--report", file], lookForWindows);
+  assert.equal(opened.code, 0, JSON.stringify(JSON.parse(readFileSync(file, "utf8")).scenarios, null, 1));
   assert.equal(windows, "", "A window that the course opens must stay out of sight.");
 
   // A course that a scenario fails, one that can't be played, and commands that make no sense.

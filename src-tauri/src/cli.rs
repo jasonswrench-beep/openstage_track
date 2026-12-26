@@ -386,6 +386,8 @@ fn open_hidden(
     let blank = "about:blank".parse().expect("this address is valid");
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(blank))
         .window_features(features)
+        // WebView2 connects it to the course only if both have the same kind of profile, and says nothing otherwise.
+        .incognito(cfg!(windows))
         .visible(false)
         .focused(false)
         // On a Mac, showing the window must not take the keyboard from the person.
