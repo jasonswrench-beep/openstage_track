@@ -6,8 +6,8 @@ A free desktop app for course authors. It runs a course package the way a learni
 can see exactly what the package reports before it reaches a real one. For Windows and Mac, Apache 2.0, part of the
 OpenStage suite.
 
-**Where this stands:** Track opens a SCORM 1.2 or SCORM 2004 package, lists its problems, plays its lessons, shows every call and
-value, and runs scenarios against different kinds of LMS. Reports and the other standards are still to come.
+**Where this stands:** Track opens a SCORM 1.2 or SCORM 2004 package, lists its problems, plays its lessons, shows every
+call and value, runs scenarios against different kinds of LMS, and saves a test report. cmi5 and xAPI are still to come.
 
 Choose **Open package**, then a lesson. Choosing the lesson again continues the same attempt, as a second visit would in
 an LMS. **Start over** begins a new attempt.
@@ -25,6 +25,12 @@ course and choose **Done**. Track repeats your clicks for the other kinds of LMS
 
 You can write your own [scenarios](docs/scenarios.md) and [LMS profiles](docs/profiles.md), and share profiles in the
 [profile library](profiles/README.md).
+
+## Reports
+
+**Save report** (Ctrl+S) writes a web page, PDF or JSON with what Track found: the package checks, the scenario results,
+and what each lesson you played reported. The web page and the PDF are made for screen readers. The JSON is for other
+programs.
 
 ## Running it
 
@@ -61,6 +67,7 @@ GitHub builds one app for Apple and Intel Macs and keeps it with each run of the
 | `crates/scenario` | Plays scenarios, checks what the course reported, and holds the LMS profiles |
 | `packages/scorm12`, `packages/scorm2004` | The LMS side that a course talks to, for each standard |
 | `packages/stage` | The page that clicks in the course for a scenario |
+| `crates/report` | Writes the test report. It needs no window |
 | `crates/open-course` | Joins those. Both the window and the browser tests run it |
 | `profiles` | LMS profiles that people contributed. Track includes every file in it |
 | `src-tauri` | The window, the file dialog, and the few commands the page may use. `src/mac.rs` adds what a Mac's web view lacks |

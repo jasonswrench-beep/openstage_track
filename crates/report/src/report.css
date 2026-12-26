@@ -1,0 +1,227 @@
+/* The colours of Track's window (src/style.css), with a green and an amber added.
+   tests/contrast.test.ts checks them. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --surface: #f5f4fa;
+  --line: #d9d6e6;
+  --text: #17172a;
+  --muted: #4a4a5f;
+  --accent: #8a2bad;
+  --good: #1a6b3c;
+  --caution: #855000;
+  --bad: #a1262f;
+  --focus: #1d4ed8;
+  font: 100%/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b172a;
+    --surface: #102037;
+    --line: #2a3a55;
+    --text: #eef0f6;
+    --muted: #b8bed0;
+    --accent: #e482ff;
+    --good: #7fdca4;
+    --caution: #ffcf70;
+    --bad: #ff9ea4;
+    --focus: #9cc2ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem max(1rem, 50vw - 28rem);
+  background: #102037;
+  color: #ffffff;
+  border-bottom: 3px solid #e482ff;
+  font-weight: 600;
+  print-color-adjust: exact;
+}
+
+header svg {
+  width: 2rem;
+  height: 2rem;
+}
+
+main,
+footer {
+  max-width: 58rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+h1 {
+  margin: 1rem 0;
+  font-size: 1.75rem;
+  line-height: 1.25;
+}
+
+h2 {
+  margin: 2rem 0 0.75rem;
+  padding-bottom: 0.25rem;
+  font-size: 1.3rem;
+  border-bottom: 2px solid var(--accent);
+}
+
+h3 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+h2,
+h3 {
+  break-after: avoid;
+}
+
+p {
+  margin: 0.5rem 0;
+}
+
+.outcome {
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border-left: 0.4rem solid;
+  border-radius: 0.4rem;
+}
+
+.badge {
+  white-space: nowrap;
+}
+
+.outcome .badge {
+  margin-right: 0.5rem;
+  font-size: 1.15rem;
+}
+
+.good { border-color: var(--good); }
+.caution { border-color: var(--caution); }
+.bad { border-color: var(--bad); }
+.neutral { border-color: var(--muted); }
+.badge.good { color: var(--good); }
+.badge.caution { color: var(--caution); }
+.badge.bad { color: var(--bad); }
+.badge.neutral { color: var(--muted); }
+
+h3 .badge {
+  margin-left: 0.5rem;
+  font-size: 0.95rem;
+}
+
+dl {
+  margin: 1rem 0;
+}
+
+dl div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 14rem) 1fr;
+  gap: 1rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+}
+
+ul {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+
+li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+ul ul {
+  margin: 0.25rem 0 0 0.4rem;
+  padding-left: 1rem;
+  border-left: 3px solid var(--line);
+}
+
+ul ul li:last-child {
+  border-bottom: 0;
+}
+
+.detail {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.wide {
+  overflow-x: auto;
+}
+
+.wide:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+caption {
+  padding: 0.5rem 0;
+  text-align: left;
+  color: var(--muted);
+}
+
+th,
+td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: normal;
+}
+
+thead th {
+  background: var(--surface);
+}
+
+footer {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+@media print {
+  .wide {
+    overflow: visible;
+  }
+
+  li,
+  tr,
+  dl div {
+    break-inside: avoid;
+  }
+}
+
+@media (max-width: 30rem) {
+  dl div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

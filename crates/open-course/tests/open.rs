@@ -75,3 +75,25 @@ fn folder_is_deleted() {
     track.close();
     assert_eq!(folders(), 0);
 }
+
+#[test]
+fn the_report_is_on_the_open_package() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("report.html");
+    let track = Track::default();
+    assert!(track.save_report(&file, "1.0").is_err());
+
+    open(&track, "good/single-sco.zip");
+    track.save_report(&file, "1.0").unwrap();
+    assert!(
+        fs::read_to_string(&file)
+            .unwrap()
+            .contains("single-sco.zip")
+    );
+    let other = folder.path().join("report.txt");
+    assert!(track.save_report(&other, "1.0").is_err());
+    assert!(!other.exists());
+
+    open(&track, "broken/zip-unsafe-path.zip");
+    assert!(track.report("1.0").unwrap().cannot_play.is_some());
+}

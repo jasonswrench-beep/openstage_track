@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import { Bridge, buildBridge } from "./bridge.ts";
@@ -33,6 +34,7 @@ const test = base.extend<{ bridge: Bridge }>({
 test.beforeAll(async () => {
   test.setTimeout(600_000);
   await buildBridge();
+  execFileSync("cargo", ["build", "--example", "report"], { cwd: fileURLToPath(new URL("../../crates/report", import.meta.url)), stdio: "inherit" });
 });
 
 const open = async (page: Page, bridge: Bridge, name: string, folder = packages) => {
@@ -263,5 +265,48 @@ for (const colorScheme of ["light", "dark"] as const) {
     // The course's own accessibility is not Track's to check. The disabled rule is explained in window.spec.ts.
     const found = await new AxeBuilder({ page }).exclude("#course iframe").disableRules(["label-content-name-mismatch"]).analyze();
     expect(found.violations).toEqual([]);
+  });
+}
+
+test("a report is saved as each type, by keyboard, with what was played", async ({ page, bridge }, info) => {
+  await page.goto("/");
+  const save = page.getByRole("button", { name: "Save report" });
+  await expect(save).toBeHidden();
+  await open(page, bridge, "broken/file-missing.zip");
+  await lessons(page).first().click();
+  await expect(lines(page)).toHaveCount(8);
+
+  for (const type of ["html", "pdf", "json"]) {
+    bridge.choice = info.outputPath(`report.${type}`);
+    await page.keyboard.press("Control+s");
+    await expect(page.locator("#saved")).toHaveText(`✓ The report was saved as report.${type}.`);
+  }
+  expect(readFileSync(info.outputPath("report.pdf"), "latin1")).toMatch(/^%PDF-/);
+  const report = JSON.parse(readFileSync(info.outputPath("report.json"), "utf8"));
+  expect(report).toMatchObject({ outcome: "fail", package: { name: "file-missing.zip" }, attempts: [{ calls: 7, results: { "cmi.core.score.raw": "90" } }] });
+
+  bridge.choice = null;
+  await save.click();
+  await expect(save).toBeEnabled();
+  await expect(save).toBeFocused();
+  await expect(page.locator("#saved")).toBeEmpty();
+  bridge.choice = info.outputPath("report.txt");
+  await save.click();
+  await expect(page.locator("#notice")).toContainText("must end in .html, .pdf or .json");
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`no accessibility problems are found in a report: ${colorScheme}`, async ({ page }, info) => {
+    const file = info.outputPath("report.html");
+    execFileSync("cargo", ["run", "--quiet", "--example", "report", "--", "--sample", join(packages, "broken/file-missing.zip"), file], {
+      cwd: fileURLToPath(new URL("../../crates/report", import.meta.url)),
+    });
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(pathToFileURL(file).href);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Test report: file-missing.zip");
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    // At 320 pixels, which is a wide window zoomed to 400 percent, only the table may need sideways scrolling.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 }

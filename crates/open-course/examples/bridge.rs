@@ -6,6 +6,7 @@
 //! `{"event": "course-changed"}`.
 
 use std::io::{self, BufRead};
+use std::path::Path;
 
 use openstage_open_course::Track;
 use serde::Serialize;
@@ -37,6 +38,11 @@ fn main() -> io::Result<()> {
             "course_update" => Ok(json!(
                 track.update(number("source") as u64, number("first"))
             )),
+            "save_report" => {
+                let file = Path::new(args["path"].as_str().unwrap_or_default());
+                let name = file.file_name().unwrap_or_default().to_string_lossy();
+                track.save_report(file, "test").map(|()| json!(name))
+            }
             "end_course" => {
                 track.end();
                 Ok(Value::Null)

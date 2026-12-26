@@ -49,10 +49,13 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   const tree = byId("tree");
   const course = byId("course");
   const openButton = byId("open-package") as HTMLButtonElement;
+  const saveButton = byId("save-report") as HTMLButtonElement;
   const startOver = byId("start-over");
   const closeCourse = byId("close-course");
   const say = (text: string) => (byId("announce").textContent = text);
   const complain = (text: string) => (byId("notice").textContent = text);
+
+  const saved = (text: string) => (byId("saved").textContent = text);
 
   // What the course, data and log panes show while they are empty.
   const blank = new Map([course, byId("data"), byId("log")].map((body) => [body, [...body.childNodes]]));
@@ -168,6 +171,8 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
       tree.replaceChildren(el("p", { class: "empty" }, `${opened.name} can't be played. ${opened.cannotPlay}`));
     }
 
+    saveButton.hidden = false;
+    saved("");
     const { findings } = opened.report;
     byId("problems-heading").textContent = `Problems (${findings.length})`;
     byId("problems-heading").hidden = byId("problems").hidden = false;
@@ -201,11 +206,33 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   };
 
   openButton.addEventListener("click", chooseAndOpen);
+
+  const saveReport = async () => {
+    if (saveButton.hidden || saveButton.disabled) return;
+    const hadFocus = document.activeElement === saveButton;
+    saveButton.disabled = true;
+    complain("");
+    saved("");
+    try {
+      const name = await invoke<string | null>("save_report");
+      if (name !== null) saved(`✓ The report was saved as ${name}.`);
+    } catch (error) {
+      complain(`The report could not be saved: ${error}`);
+    } finally {
+      saveButton.disabled = false;
+      if (hadFocus && document.activeElement === document.body) saveButton.focus();
+    }
+  };
+  saveButton.addEventListener("click", () => void saveReport());
+
   document.addEventListener("keydown", (event) => {
     const press = pressOf(event);
-    if (press?.key.toLowerCase() !== "o" || !press.ctrlKey || press.shiftKey) return;
+    const key = press?.key.toLowerCase();
+    if ((key !== "o" && key !== "s") || !press?.ctrlKey || press.shiftKey) return;
     event.preventDefault();
-    if (!document.querySelector("dialog[open]")) chooseAndOpen();
+    if (document.querySelector("dialog[open]")) return;
+    if (key === "o") chooseAndOpen();
+    else void saveReport();
   });
 
   startOver.addEventListener("click", () => {

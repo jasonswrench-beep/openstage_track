@@ -7,6 +7,7 @@ fn main() {
         "play",
         "course_update",
         "end_course",
+        "save_report",
         "scenario_library",
         "add_scenario_file",
         "run_scenario",

@@ -17,7 +17,7 @@ export async function buildBridge(): Promise<void> {
  * crates/open-course/examples/bridge.rs. Only the file dialog, the window and the way messages travel differ.
  */
 export class Bridge {
-  /** The file that the next file dialog returns, or null if the person cancels it. */
+  /** The file that the next dialog, to open or to save, returns, or null if the person cancels it. */
   choice: string | null = null;
   readonly #process: ChildProcess;
   readonly #waiting = new Map<number, (answer: { ok?: unknown; error?: string }) => void>();
@@ -64,7 +64,7 @@ export class Bridge {
   #ask(command: string, args: Record<string, unknown>): Promise<{ ok?: unknown; error?: string }> {
     // The page can still ask for news of the last calls while a test ends.
     if (this.#process.stdin!.writableEnded) return Promise.resolve({ error: "the test has ended" });
-    if (["choose_package", "add_scenario_file", "save_scenario"].includes(command)) {
+    if (["choose_package", "save_report", "add_scenario_file", "save_scenario"].includes(command)) {
       if (this.choice === null) return Promise.resolve({ ok: command === "save_scenario" ? false : null });
       args = { ...args, path: this.choice };
     }

@@ -4,13 +4,15 @@
 mod library;
 mod scenarios;
 
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::{fs, io};
 
+use jiff::Zoned;
 pub use library::{Added, Library, ProfileEntry, ScenarioEntry};
 use openstage_inspect::{Limits, Report, Standard};
+use openstage_report::{Format, Results};
 pub use scenarios::{Learner, RunStatus, StepStatus};
 use serde::Serialize;
 use tempfile::TempDir;
@@ -39,7 +41,9 @@ pub struct Update {
 }
 
 struct OpenPackage {
+    name: String,
     report: Report,
+    cannot_play: Option<String>,
     player: Option<Player>,
     on_update: Listener,
     runs: scenarios::Runs,
@@ -103,10 +107,12 @@ impl Track {
         let opened = Opened {
             name: file_name(&package),
             report: report.clone(),
-            cannot_play,
+            cannot_play: cannot_play.clone(),
         };
         let previous = lock(&self.open).replace(OpenPackage {
+            name: opened.name.clone(),
             report,
+            cannot_play,
             player,
             on_update,
             runs: scenarios::Runs::default(),
@@ -174,6 +180,40 @@ impl Track {
         if let Some(player) = open.as_ref().and_then(|package| package.player.as_ref()) {
             player.server.end_launch();
         }
+    }
+
+    /// The report on the open package: its checks, and what happened when it was
+    /// played and its
+    /// scenarios were run. `track_version` is the version of the program that asks.
+    pub fn report(&self, track_version: &str) -> io::Result<openstage_report::Report> {
+        // Before the lock, because both take it too.
+        let (log, scenarios) = (self.by_hand_log(), self.results());
+        let open = lock(&self.open);
+        let package = open
+            .as_ref()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no package is open"))?;
+        Ok(openstage_report::Report::new(&Results {
+            package: &package.name,
+            inspection: &package.report,
+            cannot_play: package.cannot_play.as_deref(),
+            log: &log,
+            scenarios: &scenarios,
+            created: &Zoned::now(),
+            track_version,
+        }))
+    }
+
+    /// Writes the report to a file, replacing it if it exists. The end of the
+    /// file's name picks the type.
+    pub fn save_report(&self, file: &Path, track_version: &str) -> io::Result<()> {
+        let format = Format::of(file).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the file's name must end in .html, .pdf or .json",
+            )
+        })?;
+        let report = self.report(track_version)?;
+        fs::write(file, report.write(format).map_err(io::Error::other)?)
     }
 
     /// Closes the package and deletes its temporary folder.

@@ -12,6 +12,12 @@ Mozilla Public License 2.0 (file-level copyleft). They are used unchanged, and t
 - dtoa-short (https://github.com/upsuper/dtoa-short)
 - option-ext (https://github.com/soc/option-ext)
 
+PDF reports are laid out by Typst (https://github.com/typst/typst), Apache-2.0, unchanged. Its data files include ICC
+profiles under CC0. The fonts that come with it are not included in Track.
+
+PDF reports use Noto Sans (https://github.com/notofonts/latin-greek-cyrillic), Copyright 2022 The Noto Project Authors,
+under the SIL Open Font License 1.1, unchanged. The licence is in crates/report/fonts/OFL.txt.
+
 Used only to test Track, and not part of the program:
 - axe-core and @axe-core/playwright (https://github.com/dequelabs/axe-core), MPL-2.0, unchanged
 - Playwright (https://github.com/microsoft/playwright), Apache-2.0

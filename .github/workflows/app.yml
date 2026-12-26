@@ -41,6 +41,12 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+      - name: Check the crate that writes reports
+        working-directory: crates/report
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
       - name: Check the crate that opens packages
         working-directory: crates/open-course
         run: |

@@ -4,6 +4,8 @@
 #[cfg(target_os = "macos")]
 mod mac;
 
+use std::path::Path;
+
 use openstage_open_course::{Added, Library, Opened, RunStatus, Track, Update};
 use openstage_scenario::RunResult;
 use tauri::webview::NewWindowResponse;
@@ -143,6 +145,35 @@ fn save_scenario(
     Ok(true)
 }
 
+/// Asks where to save the report on the open package, and saves it. Returns the file's name, or nothing if the person
+/// cancels.
+#[tauri::command(async)]
+fn save_report(window: WebviewWindow, track: State<Track>) -> Result<Option<String>, String> {
+    let version = env!("CARGO_PKG_VERSION");
+    let report = track.report(version).map_err(|error| error.to_string())?;
+    let package = Path::new(&report.package.name);
+    let name = package.file_stem().unwrap_or_default().to_string_lossy();
+    let file = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Save the test report")
+        .set_file_name(format!("{name} report.html"))
+        .add_filter("Web page", &["html"])
+        .add_filter("PDF", &["pdf"])
+        .add_filter("JSON", &["json"])
+        .blocking_save_file();
+    let Some(file) = file else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    track
+        .save_report(&path, version)
+        .map_err(|error| error.to_string())?;
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    Ok(Some(name.to_string_lossy().into_owned()))
+}
+
 /// Whether the window may go to an address. A course sits in a frame, and without this it could replace the whole window.
 fn may_navigate(url: &Url) -> bool {
     let own = match url.scheme() {
@@ -183,7 +214,8 @@ fn main() {
             scenario_results,
             learner_done,
             stop_scenario,
-            save_scenario
+            save_scenario,
+            save_report
         ])
         .setup(|app| {
             if let Ok(folder) = app.path().app_config_dir() {

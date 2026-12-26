@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import { zip } from "../../test-packages/zip.mjs";
@@ -173,6 +173,22 @@ test("resuming fails only where the LMS cuts off the saved text", async ({ page,
   expect(checks["Overall"]).toEqual(["⚠ Warning", "✖ Fail", "⚠ Warning", "✖ Fail"]);
   await expect(results(page)).toContainText("Values that these systems saved differently");
   await expect(results(page)).toContainText("(value-too-long)");
+
+  await page.keyboard.press("Escape");
+  await run(page, "First launch and clean exit");
+  await table(page);
+  await page.keyboard.press("Escape");
+  bridge.choice = join(folder, "report.html");
+  await page.getByRole("button", { name: "Save report" }).click();
+  await expect(page.locator("#saved")).toContainText("report.html");
+  // Both runs are in the report, and neither counts as played by hand.
+  await page.goto(pathToFileURL(bridge.choice).href);
+  const cells = await page.locator("tbody tr").evaluateAll((rows) => rows.map((row) => [...row.children].map((cell) => cell.textContent)));
+  expect(cells).toEqual([
+    ["Resume with a lot to save", "⚠\ufe0e Warning", "✖\ufe0e Failed", "⚠\ufe0e Warning", "✖\ufe0e Failed"],
+    ["First launch and clean exit", "✓ Passed", "Not run", "Not run", "Not run"],
+  ]);
+  await expect(page.getByText("No lesson was played by hand.")).toBeVisible();
 });
 
 test("a recorded scenario can be saved and then runs by itself", async ({ page, bridge, folder }) => {

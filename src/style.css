@@ -208,16 +208,21 @@ main {
   color-scheme: light;
 }
 
-#notice {
+#notice,
+#saved {
   margin: 0;
   padding: 0.5rem 1rem;
   background: var(--bg);
-  color: var(--danger);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-#notice:empty {
+#notice {
+  color: var(--danger);
+}
+
+#notice:empty,
+#saved:empty {
   display: none;
 }
 
