@@ -10,8 +10,8 @@ OpenStage suite.
 shows every call, value and statement, runs scenarios against different kinds of LMS, and saves a test report.
 
 Choose **Open package**, then a lesson. Choosing the lesson again continues the same attempt, as a second visit would in
-an LMS. **Start over** begins a new attempt; in a cmi5 or xAPI course, that
-starts the whole course over.
+an LMS. **Start over** begins a new attempt; in a cmi5 or xAPI
+course, that starts the whole course over.
 
 For cmi5 and xAPI courses, **Statements** beside the call log lists every statement the course sent, says what is wrong
 with it, and filters by verb, actor and time. **Export JSON** saves the ones shown that the store accepted. Statements
