@@ -60,7 +60,7 @@
     },
     {
       "do": "check",
-      "name": "The course starts talking to the LMS",
+      "name": "The course starts talking to the LMS again",
       "that": {
         "called": {
           "function": "initialize"

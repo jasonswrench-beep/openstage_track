@@ -15,7 +15,8 @@ const test = base.extend<{ bridge: Bridge; folder: string }>({
     await use(folder);
     rmSync(folder, { recursive: true });
   },
-  bridge: async ({ page, folder }, use) => {
+  // Every test starts with the lesson open, also one that doesn't mention the bridge.
+  bridge: [async ({ page, folder }, use) => {
     const bridge = new Bridge();
     await bridge.attach(page);
     bridge.choice = join(folder, "ladders.zip");
@@ -25,7 +26,7 @@ const test = base.extend<{ bridge: Bridge; folder: string }>({
     await expect(page.locator("#announce")).toHaveText(/^ladders.zip is open. No problems/);
     await use(bridge);
     await bridge.stop();
-  },
+  }, { auto: true }],
 });
 
 test.beforeAll(async () => {
@@ -62,17 +63,18 @@ const addFile = async (page: Page, bridge: Bridge, path: string, content: unknow
   await bar(page).getByRole("button", { name: "Add file" }).click();
 };
 
-test("a scenario with no person in it runs and passes", async ({ page, bridge }) => {
+test("a scenario with no person in it runs and passes", async ({ page }) => {
   await run(page, "First launch and clean exit");
   const checks = await table(page);
   expect(checks["Overall"]).toEqual(["✓ Pass"]);
   expect(Object.values(checks).flat().every((text) => text === "✓ Pass")).toBe(true);
+  await expect(results(page).getByRole("button", { name: "Save scenario with my clicks" })).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(page.locator("#log")).toContainText("Opened LESSON, attempt 1");
   await expect(bar(page).getByRole("button", { name: "Replay" })).toBeDisabled();
 });
 
-test("what the learner does once is repeated for every other profile, and on replay", async ({ page, bridge }) => {
+test("what the learner does once is repeated for every other profile, and on replay", async ({ page }) => {
   test.setTimeout(90_000);
   const profiles = ["Follows the standard", "Strict", "Core features only"];
   await run(page, "Finish with a pass", profiles);
@@ -142,7 +144,7 @@ test("a recorded scenario can be saved and then runs by itself", async ({ page, 
   expect((await table(page))["The lesson opens where the learner left it"]).toEqual(["✓ Pass"]);
 });
 
-test("a run can be stopped, and a lesson can't be played by hand meanwhile", async ({ page, bridge }) => {
+test("a run can be stopped, and a lesson can't be played by hand meanwhile", async ({ page }) => {
   await run(page, "Finish with a pass");
   await expect(page.locator("#turn")).toBeVisible();
   await page.getByRole("treeitem", { name: "Ladders" }).last().click();
@@ -177,7 +179,7 @@ test("an action that finds nothing ends the run with a reason", async ({ page, b
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`no accessibility problems are found in the scenario bar and results: ${colorScheme}`, async ({ page, bridge }) => {
+  test(`no accessibility problems are found in the scenario bar and results: ${colorScheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
     // Explained in window.spec.ts. The course's own accessibility is not Track's to check.
     const problems = async () => (await new AxeBuilder({ page }).exclude("#course iframe").disableRules(["label-content-name-mismatch"]).analyze()).violations;

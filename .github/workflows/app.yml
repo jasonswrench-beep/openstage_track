@@ -35,6 +35,12 @@ jobs:
       # Tauri reads the built page while compiling; an empty folder is enough for this.
       - run: mkdir ../dist
       - run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Check the crate that runs scenarios
+        working-directory: crates/scenario
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
       - name: Check the crate that opens packages
         working-directory: crates/open-course
         run: |

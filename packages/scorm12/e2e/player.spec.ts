@@ -205,12 +205,12 @@ test("shortcut keys reach the window around the player", async ({ page }) => {
   await page.goto(`http://127.0.0.1:${port}/`);
 
   const course = page.frameLocator("iframe").frameLocator("iframe");
-  const ignored = ["a", "F5", "Shift+F1", "Control+5", "Alt+1"];
+  const ignored = ["a", "F5", "Shift+F1", "Control+6", "Alt+1"];
   // The course uses F1 itself, so the window does not hear about it.
   await press(
     "#one",
-    ["F6", "Shift+F6", "F1", "Control+1", "Control+4", ...ignored],
-    ["F6", "Shift F6", "Ctrl 1", "Ctrl 4"],
+    ["F6", "Shift+F6", "F1", "Control+1", "Control+5", ...ignored],
+    ["F6", "Shift F6", "Ctrl 1", "Ctrl 5"],
   );
   await press("inner #two", ["F1", "F6"], ["F1", "F6"]);
   await course.frameLocator("iframe").getByText("More").click();

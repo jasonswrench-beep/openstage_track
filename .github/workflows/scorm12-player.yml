@@ -7,6 +7,7 @@ on:
     paths:
       - crates/track-server/**
       - packages/scorm12/**
+      - packages/stage/**
       - .github/workflows/scorm12-player.yml
 
 permissions:
@@ -45,3 +46,18 @@ jobs:
         run: npm run build && git diff --exit-code ../../crates/track-server/assets/player.js
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  stage:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/stage
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Check that the built page is up to date
+        run: npm run build && git diff --exit-code ../../crates/track-server/assets/stage.js

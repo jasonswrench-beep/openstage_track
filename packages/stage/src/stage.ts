@@ -18,6 +18,8 @@ type Command =
 type Reply = { kind: "done" } | { kind: "recorded"; actions: Action[] } | { kind: "text"; text: string } | { kind: "failed"; problem: string };
 
 const LOAD_PATIENCE = 30_000;
+/** After this, a page that can be used will do, though a picture or video is still on its way. */
+const FULL_LOAD_PATIENCE = 10_000;
 const CLOSE_PATIENCE = 5_000;
 const DONE: Reply = { kind: "done" };
 
@@ -32,7 +34,7 @@ const courseWindow = (): Window => {
 };
 
 /** Whether the course has loaded: its player, and the page the player holds. */
-function isLoaded(player: Window): boolean {
+function isLoaded(player: Window, fully: boolean): boolean {
   const problem = player.document.querySelector('[role="alert"]:not([hidden])');
   if (problem) throw new Error(problem.textContent ?? "The course could not be started.");
   const holder = player.document.querySelector("iframe");
@@ -41,7 +43,7 @@ function isLoaded(player: Window): boolean {
   } catch {
     return true; // The course moved on to another site.
   }
-  return documentsIn(player).every(({ document }) => document.readyState === "complete");
+  return documentsIn(player).every(({ document }) => document.readyState === "complete" || (!fully && document.readyState === "interactive"));
 }
 
 async function open(url: string): Promise<Reply> {
@@ -52,10 +54,10 @@ async function open(url: string): Promise<Reply> {
   const loaded = new Promise((resolve) => next.addEventListener("load", resolve, { once: true }));
   main.replaceChildren(next);
   frame = next;
-  const deadline = Date.now() + LOAD_PATIENCE;
+  const start = Date.now();
   await Promise.race([loaded, sleep(LOAD_PATIENCE)]);
-  while (!isLoaded(courseWindow())) {
-    if (Date.now() >= deadline) throw new Error(`The course was still loading after ${LOAD_PATIENCE / 1000} seconds.`);
+  while (!isLoaded(courseWindow(), Date.now() - start < FULL_LOAD_PATIENCE)) {
+    if (Date.now() - start >= LOAD_PATIENCE) throw new Error(`The course was still loading after ${LOAD_PATIENCE / 1000} seconds.`);
     await sleep(20);
   }
   return DONE;

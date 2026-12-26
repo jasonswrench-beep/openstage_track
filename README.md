@@ -6,11 +6,20 @@ A free desktop app for course authors. It runs a course package the way a learni
 can see exactly what the package reports before it reaches a real one. Windows first, Apache 2.0, part of the OpenStage
 suite.
 
-**Where this stands:** Track opens a SCORM 1.2 package, lists its problems, plays its lessons, and shows every call and
-value. Scenarios, reports and the other standards are still to come.
+**Where this stands:** Track opens a SCORM 1.2 package, lists its problems, plays its lessons, shows every call and
+value, and runs scenarios against different kinds of LMS. Reports and the other standards are still to come.
 
 Choose **Open package**, then a lesson. Choosing the lesson again continues the same attempt, as a second visit would in
 an LMS. **Start over** begins a new attempt.
+
+## Scenarios
+
+A scenario is a learner session that Track plays and checks, such as leaving partway and coming back. Choose one in the
+scenario bar, choose which kinds of LMS to act like, and choose **Run**. If it says **Your turn**, do what it asks in the
+course and choose **Done**. Track repeats your clicks for the other kinds of LMS and shows the results side by side.
+**Replay** repeats them again.
+
+You can write your own [scenarios](docs/scenarios.md) and [LMS profiles](docs/profiles.md).
 
 ## Running it
 
@@ -35,14 +44,16 @@ To see the panes filled with invented content, run `npm run dev` and open <http:
 | --- | --- |
 | `crates/inspect` | Checks a package and unpacks it safely |
 | `crates/track-server` | Serves the course on this computer only and records its calls |
-| `crates/open-course` | Joins those two. Both the window and the browser tests run it |
+| `crates/scenario` | Plays scenarios, checks what the course reported, and holds the LMS profiles |
+| `packages/stage` | The page that clicks in the course for a scenario |
+| `crates/open-course` | Joins those. Both the window and the browser tests run it |
 | `src-tauri` | The window, the file dialog, and the few commands the page may use |
 | `src/course.ts` | Opens packages, plays lessons and fills the panes |
 
 Two rules for the course view:
 
 - **Keyboard.** While the focus is inside a course, the window sees no key presses. The player page passes on F6,
-  Shift+F6, F1 and Ctrl+1 to Ctrl+4, unless the course uses them itself.
+  Shift+F6, F1 and Ctrl+1 to Ctrl+5, unless the course uses them itself.
 - **Safety.** A course is not trusted. It runs in a frame from another origin, so it can't reach Track's page, and Tauri
   refuses its commands. Never give that origin a capability. `may_navigate` in `src-tauri/src/main.rs` stops a course
   from replacing the window. Its text is only ever shown as text.

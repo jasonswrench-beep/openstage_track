@@ -597,4 +597,13 @@ dialog.wide {
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.dialog-buttons button {
+  margin: 0;
+}
+
+.dialog-buttons [hidden] {
+  display: none;
 }

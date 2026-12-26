@@ -28,7 +28,8 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
     if (status?.running && status.step) {
       const { step, profiles, done } = status;
       const where = profiles.length > 1 ? `${profiles[done]?.name ?? ""}, ${done + 1} of ${profiles.length}. ` : "";
-      return `${where}Step ${step.number} of ${step.total}: ${step.text}`;
+      // The person's own step is spelled out below the bar.
+      return `${where}Step ${step.number} of ${step.total}${status.learner ? "" : `: ${step.text}`}`;
     }
     if (!canPlay) return "Open a package to run a scenario on it.";
     return library.scenarios.find(({ id }) => id === scenario.value)?.description ?? "";

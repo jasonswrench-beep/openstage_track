@@ -302,7 +302,7 @@ export class DataModel {
     if (length > max) {
       const problem = `${name} is ${length} ${behavior.lengthIn}. ${limit} ${max}`;
       if (behavior.overLimit === "reject") {
-        throw new ScormError("405", `${problem}.`, "value-too-long");
+        throw new ScormError("405", `${problem}, so the LMS refused it.`, "value-too-long");
       }
       const cutOff = behavior.overLimit === "truncate";
       const message = cutOff

@@ -41,7 +41,7 @@
     },
     {
       "do": "check",
-      "name": "The course starts talking to the LMS",
+      "name": "The course starts talking to the LMS when opened again",
       "that": {
         "called": {
           "function": "initialize"
@@ -75,7 +75,7 @@
     },
     {
       "do": "check",
-      "name": "The course starts talking to the LMS",
+      "name": "The course starts talking to the LMS in the new attempt",
       "that": {
         "called": {
           "function": "initialize"

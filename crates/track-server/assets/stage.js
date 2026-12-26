@@ -316,6 +316,7 @@
 
   // src/stage.ts
   var LOAD_PATIENCE = 3e4;
+  var FULL_LOAD_PATIENCE = 1e4;
   var CLOSE_PATIENCE = 5e3;
   var DONE = { kind: "done" };
   var main = document.querySelector("main");
@@ -326,7 +327,7 @@
     if (!frame?.contentWindow) throw new Error("The course is not open.");
     return frame.contentWindow;
   };
-  function isLoaded(player) {
+  function isLoaded(player, fully) {
     const problem = player.document.querySelector('[role="alert"]:not([hidden])');
     if (problem) throw new Error(problem.textContent ?? "The course could not be started.");
     const holder = player.document.querySelector("iframe");
@@ -335,7 +336,7 @@
     } catch {
       return true;
     }
-    return documentsIn(player).every(({ document: document2 }) => document2.readyState === "complete");
+    return documentsIn(player).every(({ document: document2 }) => document2.readyState === "complete" || !fully && document2.readyState === "interactive");
   }
   async function open(url) {
     const next = document.createElement("iframe");
@@ -345,10 +346,10 @@
     const loaded = new Promise((resolve) => next.addEventListener("load", resolve, { once: true }));
     main.replaceChildren(next);
     frame = next;
-    const deadline = Date.now() + LOAD_PATIENCE;
+    const start = Date.now();
     await Promise.race([loaded, sleep(LOAD_PATIENCE)]);
-    while (!isLoaded(courseWindow())) {
-      if (Date.now() >= deadline) throw new Error(`The course was still loading after ${LOAD_PATIENCE / 1e3} seconds.`);
+    while (!isLoaded(courseWindow(), Date.now() - start < FULL_LOAD_PATIENCE)) {
+      if (Date.now() - start >= LOAD_PATIENCE) throw new Error(`The course was still loading after ${LOAD_PATIENCE / 1e3} seconds.`);
       await sleep(20);
     }
     return DONE;

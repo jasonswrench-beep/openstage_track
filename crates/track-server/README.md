@@ -38,6 +38,12 @@ To try a package without the window:
 cargo run --example play -- path/to/unpacked/package index.html
 ```
 
+## Scenarios
+
+`stage_url` is a page that holds the player and does what `ask_stage` says: open the course, click in it, close it, or
+note what a person does. [`crates/scenario`](../scenario) drives it. `Settings::profile` makes the emulated LMS stricter
+or looser. See [LMS profile files](../../docs/profiles.md).
+
 ## Who can connect
 
 The server listens on 127.0.0.1 only, on a port the system picks, so other

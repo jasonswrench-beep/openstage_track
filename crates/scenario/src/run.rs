@@ -339,10 +339,7 @@ impl Session<'_> {
             if verdict.holds != Holds::Yes {
                 done.actual = Some(match verdict.holds {
                     Holds::NotApplicable(reason) => reason,
-                    _ => format!(
-                        "Does not apply, because this is not so: {}.",
-                        verdict.expected
-                    ),
+                    _ => format!("Only checked when {}.", verdict.expected),
                 });
                 return Ok(());
             }
