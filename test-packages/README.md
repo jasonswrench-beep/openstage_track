@@ -11,6 +11,7 @@ SCORM 2004, cmi5 and xAPI will get their own folders beside it.
 | scorm12/broken | 33 packages with one defect each: 29 found by inspection, 4 found by playing the course |
 | [real](real/README.md) | Place for real exports from Author, Scroll and others |
 | build.mjs | Builds the zips and EXPECTED.md |
+| zip.mjs | Writes the zips, for every standard |
 
 ## Using them in a test
 

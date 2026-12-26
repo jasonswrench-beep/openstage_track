@@ -10,7 +10,7 @@ use encoding_rs::Encoding;
 use roxmltree::{Document, Node, ParsingOptions};
 
 use crate::{
-    Code, LaunchItem, Limits, Report, Severity,
+    Code, LaunchItem, Limits, Report, Severity, Standard,
     package::{CopyError, Lookup, Package},
     paths::{self, Target},
 };
@@ -362,6 +362,7 @@ impl<'a> Checker<'a> {
             );
             return;
         }
+        self.report.standard = Some(Standard::Scorm12);
         // With a wrong namespace, report that alone and check the rest as if
         // it were right.
         if self.imscp.as_deref() != Some(IMSCP) {

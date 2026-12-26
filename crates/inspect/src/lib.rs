@@ -87,9 +87,27 @@ pub struct Finding {
     pub subject: Option<String>,
 }
 
+/// The standard a package follows. The serialized names are stable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum Standard {
+    #[serde(rename = "scorm-1.2")]
+    Scorm12,
+    #[serde(rename = "scorm-2004-2nd")]
+    Scorm2004Second,
+    #[serde(rename = "scorm-2004-3rd")]
+    Scorm2004Third,
+    #[serde(rename = "scorm-2004-4th")]
+    Scorm2004Fourth,
+    #[serde(rename = "cmi5")]
+    Cmi5,
+    #[serde(rename = "xapi")]
+    Xapi,
+}
+
 /// An item that a learner can open. Optional strings are exactly as written in
 /// the manifest.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LaunchItem {
     pub identifier: String,
     /// Identifier of the organization that holds the item.
@@ -110,6 +128,8 @@ pub struct LaunchItem {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     pub findings: Vec<Finding>,
+    /// `None` when there is no readable manifest to tell from.
+    pub standard: Option<Standard>,
     /// Path of the manifest inside the package, if one was found.
     pub manifest: Option<String>,
     /// The organization to play when there is more than one.
