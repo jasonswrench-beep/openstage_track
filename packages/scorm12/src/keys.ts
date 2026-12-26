@@ -18,7 +18,7 @@ export function isWindowShortcut(
   event: Pick<KeyboardEvent, "key" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey">,
 ): boolean {
   if (event.altKey) return false;
-  if (event.ctrlKey || event.metaKey) return hasCommand(event) && !event.shiftKey && /^[1-5]$/.test(event.key);
+  if (event.ctrlKey || event.metaKey) return hasCommand(event) && !event.shiftKey && /^[1-5os]$/i.test(event.key);
   return event.key === "F6" || (event.key === "F1" && !event.shiftKey);
 }
 

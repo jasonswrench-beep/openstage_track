@@ -2049,7 +2049,7 @@
   var hasCommand = (event) => event.ctrlKey !== event.metaKey;
   function isWindowShortcut(event) {
     if (event.altKey) return false;
-    if (event.ctrlKey || event.metaKey) return hasCommand(event) && !event.shiftKey && /^[1-5]$/.test(event.key);
+    if (event.ctrlKey || event.metaKey) return hasCommand(event) && !event.shiftKey && /^[1-5os]$/i.test(event.key);
     return event.key === "F6" || event.key === "F1" && !event.shiftKey;
   }
   function forwardShortcuts(page) {

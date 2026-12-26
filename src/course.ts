@@ -71,7 +71,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   const complain = (text: string) => (byId("notice").textContent = text);
 
   const saved = (text: string) => (byId("saved").textContent = text);
-  const statements = setUpStatements(byId, say, complain);
+  const statements = setUpStatements(byId, say, saved, complain);
 
   // What the course, data and log panes show while they are empty.
   const blank = new Map([course, byId("data"), byId("log")].map((body) => [body, [...body.childNodes]]));
@@ -275,14 +275,18 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   };
   saveButton.addEventListener("click", () => void saveReport());
 
-  document.addEventListener("keydown", (event) => {
-    const press = pressOf(event);
-    const key = press?.key.toLowerCase();
-    if ((key !== "o" && key !== "s") || !press?.ctrlKey || press.shiftKey) return;
-    event.preventDefault();
-    if (document.querySelector("dialog[open]")) return;
+  /** Acts on Ctrl+O and Ctrl+S. Says whether the key press was one of them. */
+  const pressFileKey = (press: KeyPress): boolean => {
+    const key = press.key.toLowerCase();
+    if ((key !== "o" && key !== "s") || !press.ctrlKey || press.shiftKey) return false;
+    if (document.querySelector("dialog[open]")) return true;
     if (key === "o") chooseAndOpen();
     else void saveReport();
+    return true;
+  };
+  document.addEventListener("keydown", (event) => {
+    const press = pressOf(event);
+    if (press && pressFileKey(press)) event.preventDefault();
   });
 
   startOver.addEventListener("click", () => {
@@ -297,7 +301,10 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   addEventListener("message", (event) => {
     if (!frame || event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
     const { type, key, shiftKey, ctrlKey } = Object(event.data) as Record<string, unknown>;
-    if (type === "openstage-track:key" && typeof key === "string") onKey({ key, shiftKey: shiftKey === true, ctrlKey: ctrlKey === true });
+    if (type === "openstage-track:key" && typeof key === "string") {
+      const press = { key, shiftKey: shiftKey === true, ctrlKey: ctrlKey === true };
+      if (!pressFileKey(press)) onKey(press);
+    }
   });
 
   // Without this, a file dropped on the window would replace Track's page.

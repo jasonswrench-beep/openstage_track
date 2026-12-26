@@ -124,7 +124,7 @@ test("statements are listed, filtered, shown as JSON and exported", async ({ pag
   await expect(page.locator("#notice")).toBeEmpty();
   bridge.saveAs = info.outputPath("statements.json");
   await page.getByRole("button", { name: "Export JSON" }).click();
-  await expect(page.locator("#announce")).toHaveText("3 statements saved.");
+  await expect(page.locator("#saved")).toHaveText("✓ 3 statements were saved.");
   const saved = JSON.parse(readFileSync(bridge.saveAs, "utf8"));
   expect(saved.map((statement: any) => statement.verb.id.split("/").at(-1))).toEqual(["launched", "initialized", "terminated"]);
 

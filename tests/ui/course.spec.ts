@@ -148,7 +148,7 @@ test("a lesson plays, resumes, starts over and closes", async ({ page, bridge })
   expect(await focusedPane(page)).toBe("Course");
 });
 
-test("everything works by keyboard, also from inside the course", async ({ page, bridge }) => {
+test("everything works by keyboard, also from inside the course", async ({ page, bridge }, info) => {
   await page.goto("/");
   bridge.choice = join(packages, "good/single-sco.zip");
   await page.keyboard.press("Control+o");
@@ -177,6 +177,16 @@ test("everything works by keyboard, also from inside the course", async ({ page,
   await inside.focus();
   await page.keyboard.press("F1");
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await inside.focus();
+  bridge.choice = info.outputPath("report.json");
+  await page.keyboard.press("Control+s");
+  await expect(page.locator("#saved")).toHaveText("✓ The report was saved as report.json.");
+  await inside.focus();
+  bridge.choice = join(packages, "good/multiple-scos.zip");
+  await page.keyboard.press("Control+o");
+  await expect(page.getByRole("treeitem", { name: "multiple-scos.zip" })).toBeFocused();
 });
 
 test("another package replaces the first, and cancelling or failing keeps it", async ({ page, bridge }) => {

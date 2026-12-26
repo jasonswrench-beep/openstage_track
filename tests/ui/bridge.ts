@@ -61,6 +61,8 @@ export class Bridge {
         },
       };
     });
+    // Cargo can keep it waiting while another test file builds something.
+    await this.#ask("chosen_package", {});
   }
 
   #ask(command: string, args: Record<string, unknown>): Promise<{ ok?: unknown; error?: string }> {

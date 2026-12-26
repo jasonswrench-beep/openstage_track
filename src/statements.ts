@@ -97,7 +97,7 @@ export interface StatementView {
 }
 
 /** Sets up the Statements view in the pane of the call log. */
-export function setUpStatements(byId: (id: string) => HTMLElement, say: (text: string) => void, complain: (text: string) => void): StatementView {
+export function setUpStatements(byId: (id: string) => HTMLElement, say: (text: string) => void, saved: (text: string) => void, complain: (text: string) => void): StatementView {
   const views = byId("log-views");
   const showCalls = byId("show-calls");
   const showStatements = byId("show-statements");
@@ -207,10 +207,11 @@ export function setUpStatements(byId: (id: string) => HTMLElement, say: (text: s
 
   exportButton.addEventListener("click", async () => {
     complain("");
+    saved("");
     try {
       const indexes = visible().map(({ entry }) => entry.index);
-      const saved = await invoke<number | null>("export_statements", { source, indexes });
-      if (saved !== null) say(`${saved} ${saved === 1 ? "statement" : "statements"} saved.`);
+      const count = await invoke<number | null>("export_statements", { source, indexes });
+      if (count !== null) saved(`✓ ${count} ${count === 1 ? "statement was" : "statements were"} saved.`);
     } catch (error) {
       complain(`The statements could not be saved: ${error}`);
     }
