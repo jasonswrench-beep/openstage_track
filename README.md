@@ -74,6 +74,8 @@ GitHub builds one app for Apple and Intel Macs and keeps it with each run of the
 `openstage-track-mac`. It is not signed by Apple yet. The first time, macOS refuses to open it: choose **Done**, then
 **Open Anyway** under System Settings > Privacy & Security.
 
+[Making a release](docs/releasing.md) says how the signed Windows installer is made.
+
 ## How it fits together
 
 | Part | What it does |
