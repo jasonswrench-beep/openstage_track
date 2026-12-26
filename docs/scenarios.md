@@ -78,7 +78,7 @@ Conditions look at the latest visit, which starts at the last `open`.
 | `{ "called": { "function": "setValue", "element": "exit", "value": "suspend" } }` | The course made this call and the LMS accepted it. `element` and `value` may be left out. |
 | `{ "notCalled": { "function": "commit" } }` | It did not. |
 | `{ "notWarned": ["finish-missing"] }` | The call log has none of these [warnings](../crates/track-server/README.md#findings). |
-| `{ "noErrors": true }` | The LMS accepted every call. |
+| `{ "noErrors": true }` | The LMS accepted every call. In SCORM 2004, reading a value that is not set yet gives error 403, which doesn't count here. |
 | `{ "screen": { "shows": ["Well done"] } }` | The course shows one of these texts. |
 | `{ "screen": { "sameAsLastVisit": true } }` | At least 80 percent of the words are the same as when the learner last left. |
 | `{ "any": [ ... ] }` | Any one of several conditions is true. |

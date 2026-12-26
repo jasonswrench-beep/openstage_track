@@ -11,6 +11,8 @@ pub struct Vocabulary {
     pub elements: &'static [(&'static str, Option<&'static str>)],
     /// Writes a number of seconds as the standard's time limit.
     pub time_limit: fn(u32) -> String,
+    /// Errors that a well-made course causes too, as function and code.
+    pub harmless_errors: &'static [(&'static str, &'static str)],
 }
 
 pub static SCORM_12: Vocabulary = Vocabulary {
@@ -48,6 +50,7 @@ pub static SCORM_12: Vocabulary = Vocabulary {
         let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
         format!("{hours:04}:{minutes:02}:{:02}", seconds % 60)
     },
+    harmless_errors: &[],
 };
 
 pub static SCORM_2004: Vocabulary = Vocabulary {
@@ -79,6 +82,10 @@ pub static SCORM_2004: Vocabulary = Vocabulary {
         ("timeLimitAction", Some("cmi.time_limit_action")),
     ],
     time_limit: |seconds| format!("PT{seconds}S"),
+    harmless_errors: &[
+        // The standard has no other way to say that nothing is saved yet.
+        ("GetValue", "403"),
+    ],
 };
 
 impl Vocabulary {

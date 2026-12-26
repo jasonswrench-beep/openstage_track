@@ -9,17 +9,30 @@
     <main></main>
     <script>
       // A small lesson that behaves as courses should: it saves the learner's place, resumes, and has a test.
-      // With "long" as its launch data it saves more text than SCORM 1.2 allows.
+      // With "long" as its launch data it saves more text than SCORM 1.2 allows. It speaks SCORM 2004 as well.
+      const modern = parent.API_1484_11;
       const api = parent.API;
-      const get = (name) => api.LMSGetValue(name);
-      const set = (name, value) => api.LMSSetValue(name, value);
+      const NAMES_2004 = {
+        "cmi.core.student_name": "cmi.learner_name",
+        "cmi.core.lesson_location": "cmi.location",
+        "cmi.core.exit": "cmi.exit",
+      };
+      const get = (name) => (modern ? modern.GetValue(NAMES_2004[name] ?? name) : api.LMSGetValue(name));
+      const set = (name, value) => (modern ? modern.SetValue(NAMES_2004[name] ?? name, value) : api.LMSSetValue(name, value));
+      const commit = () => (modern ? modern.Commit("") : api.LMSCommit(""));
+      const setStatus = (status) => {
+        if (!modern) return set("cmi.core.lesson_status", status);
+        set("cmi.completion_status", status === "incomplete" ? status : "completed");
+        if (status !== "incomplete") set("cmi.success_status", status);
+      };
       const main = document.querySelector("main");
 
-      api.LMSInitialize("");
+      if (modern) modern.Initialize("");
+      else api.LMSInitialize("");
       const [last, first] = get("cmi.core.student_name").split(", ");
       document.getElementById("hello").textContent = `Welcome, ${first} ${last}`;
       const isLong = get("cmi.launch_data") === "long";
-      const isDone = ["passed", "failed"].includes(get("cmi.core.lesson_status"));
+      const isDone = ["passed", "failed"].includes(get(modern ? "cmi.success_status" : "cmi.core.lesson_status"));
 
       let state = { page: 1 };
       try {
@@ -31,7 +44,7 @@
       const save = () => {
         set("cmi.core.lesson_location", String(state.page));
         set("cmi.suspend_data", JSON.stringify({ ...state, notes: isLong ? "x".repeat(5000) : "" }));
-        api.LMSCommit("");
+        commit();
       };
       const pages = [
         "<h1>Check the ground</h1><p>Stand the ladder on firm, level ground.</p><button>Next</button>",
@@ -57,8 +70,9 @@
           const answers = new FormData(form);
           const right = [answers.get("ground") === "concrete", answers.get("steps") === "4", answers.get("hands") === "both hands"];
           const score = Math.round((right.filter(Boolean).length / right.length) * 100);
-          set("cmi.core.score.raw", String(score));
-          set("cmi.core.lesson_status", score >= 80 ? "passed" : "failed");
+          if (modern) set("cmi.score.scaled", String(score / 100));
+          else set("cmi.core.score.raw", String(score));
+          setStatus(score >= 80 ? "passed" : "failed");
           next();
         });
       };
@@ -67,11 +81,12 @@
         save();
         show();
       };
-      if (!isDone) set("cmi.core.lesson_status", "incomplete");
+      if (!isDone) setStatus("incomplete");
       show();
       addEventListener("pagehide", () => {
         set("cmi.core.exit", isDone || state.page === pages.length ? "" : "suspend");
-        api.LMSFinish("");
+        if (modern) modern.Terminate("");
+        else api.LMSFinish("");
       });
     </script>
   </body>

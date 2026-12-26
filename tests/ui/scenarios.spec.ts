@@ -103,6 +103,54 @@ test("what the learner does once is repeated for every other profile, and on rep
   expect(await table(page)).toEqual(first);
 });
 
+/** The same lesson, in a SCORM 2004 package. */
+const manifest2004 = () =>
+  lesson("imsmanifest.xml")
+    .replace("http://www.imsproject.org/xsd/imscp_rootv1p1p2", "http://www.imsglobal.org/xsd/imscp_v1p1")
+    .replace("http://www.adlnet.org/xsd/adlcp_rootv1p2", "http://www.adlnet.org/xsd/adlcp_v1p3")
+    .replace("<schemaversion>1.2<", "<schemaversion>2004 4th Edition<")
+    .replace("adlcp:scormtype", "adlcp:scormType")
+    .replace(
+      "<adlcp:masteryscore>80</adlcp:masteryscore>",
+      `<sequencing xmlns="http://www.imsglobal.org/xsd/imsss"><objectives><primaryObjective objectiveID="PASS" satisfiedByMeasure="true">
+        <minNormalizedMeasure>0.8</minNormalizedMeasure></primaryObjective></objectives></sequencing>`,
+    );
+
+test("the same scenarios run on a SCORM 2004 lesson", async ({ page, bridge, folder }) => {
+  test.setTimeout(120_000);
+  bridge.choice = join(folder, "ladders2004.zip");
+  writeFileSync(bridge.choice, zip({ "imsmanifest.xml": manifest2004(), "index.html": lesson("index.html") }));
+  await page.getByRole("button", { name: "Open package" }).click();
+  await expect(page.locator("#announce")).toHaveText(/^ladders2004.zip is open. No problems/);
+  const profiles = ["Follows the standard", "Strict", "Core features only"];
+
+  await run(page, "Finish with a pass", profiles);
+  await expect(page.locator("#turn")).toContainText("Finish the lesson");
+  await course(page).getByRole("button", { name: "Next" }).click();
+  await course(page).getByRole("button", { name: "Next" }).click();
+  await course(page).getByText("Concrete").click();
+  await course(page).getByLabel("Steps up for each step out").pressSequentially("4");
+  await course(page).getByLabel("Hold on with").press("b");
+  await course(page).getByRole("button", { name: "Check my answers" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  const passed = await table(page);
+  for (const check of ["Overall", "The lesson counts as passed", "The score reaches the mastery score"]) {
+    expect(passed[check]).toEqual(["✓ Pass", "✓ Pass", "✓ Pass"]);
+  }
+  await page.keyboard.press("Escape");
+
+  // It asks for a saved place before there is one, which SCORM 2004 answers with an error.
+  await run(page, "First launch and clean exit", ["Strict"]);
+  expect((await table(page))["Overall"]).toEqual(["✓ Pass"]);
+  await page.keyboard.press("Escape");
+
+  await run(page, "Leave partway and resume", profiles);
+  await expect(page.locator("#turn")).toContainText("Go partway");
+  await course(page).getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  expect((await table(page))["Overall"]).toEqual(["✓ Pass", "✓ Pass", "✓ Pass"]);
+});
+
 test("resuming fails only where the LMS cuts off the saved text", async ({ page, bridge, folder }) => {
   test.setTimeout(90_000);
   const click = { do: "click", target: "text=Next" };

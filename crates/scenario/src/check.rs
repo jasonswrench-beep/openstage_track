@@ -225,7 +225,14 @@ impl Facts<'_> {
     fn no_errors(&self, wanted: bool) -> Verdict {
         let mut failed = self.log.iter().filter_map(|entry| match &entry.record {
             // The functions that read an error back carry its code too.
-            Record::Call(call) if call.error_code != "0" && !reads_error(&call.function) => {
+            Record::Call(call)
+                if call.error_code != "0"
+                    && !reads_error(&call.function)
+                    && !self
+                        .words
+                        .harmless_errors
+                        .contains(&(call.function.as_str(), call.error_code.as_str())) =>
+            {
                 Some((entry.index, call))
             }
             _ => None,

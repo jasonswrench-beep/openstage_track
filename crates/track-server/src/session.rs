@@ -89,6 +89,8 @@ struct Launch {
     save: Save,
     keep_without_suspend: bool,
     data: DataSnapshot,
+    /// Elements in `data` that only look empty: the course gets an error for them.
+    unset: BTreeSet<String>,
     next_seq: u64,
     /// Messages that arrived ahead of an earlier one.
     early: BTreeMap<u64, MessageBody>,
@@ -121,6 +123,7 @@ impl Launch {
                 values,
                 uncommitted: BTreeSet::new(),
             },
+            unset: BTreeSet::new(),
             next_seq: 1,
             early: BTreeMap::new(),
             last_heard: Instant::now(),
@@ -422,6 +425,7 @@ impl State {
         for (name, value) in &call.changes {
             launch.data.values.insert(name.clone(), value.clone());
             launch.data.uncommitted.insert(name.clone());
+            launch.unset.remove(name);
         }
         if call.returned == "true" {
             match call.function.as_str() {
@@ -439,6 +443,7 @@ impl State {
             if saves {
                 launch.saved = true;
                 launch.kept = launch.data.values.clone();
+                launch.kept.retain(|name, _| !launch.unset.contains(name));
                 launch.data.uncommitted.clear();
                 if let Some(attempt) = self.attempts.get_mut(&launch.sco) {
                     attempt.saved = launch.kept.clone();
@@ -483,7 +488,10 @@ impl State {
             launch.kept.clone_from(&delivery.values);
             launch.data.values.clone_from(&delivery.values);
             for name in &delivery.unset {
-                launch.data.values.entry(name.clone()).or_default();
+                if !launch.data.values.contains_key(name) {
+                    launch.data.values.insert(name.clone(), String::new());
+                    launch.unset.insert(name.clone());
+                }
             }
         }
         if let Some(navigation) = opened.navigation {
