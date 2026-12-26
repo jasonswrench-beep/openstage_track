@@ -160,6 +160,16 @@ fn without_manifest(package: &Package) -> String {
             .paths()
             .filter(|path| !path.starts_with("__MACOSX/"))
     };
+    // The two files that every course in this older standard has.
+    if ["au", "crs"]
+        .iter()
+        .all(|ending| files().any(|path| is(path, &[ending])))
+    {
+        return "This is an AICC course. Track tests SCORM, cmi5 and xAPI. In your authoring tool, \
+                publish the course again as one of those, for example as SCORM 1.2, and open the \
+                zip that it makes."
+            .into();
+    }
     let page = files()
         .filter(|path| is(path, &["html", "htm"]))
         .map(depth)

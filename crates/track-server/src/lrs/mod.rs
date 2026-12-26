@@ -1062,7 +1062,8 @@ impl State {
                     if !session.tried_to_terminate {
                         warn(
                             "terminated-missing",
-                            "The course closed without a \"terminated\" statement.",
+                            "The course closed without a \"terminated\" statement. If it has an Exit \
+                             button, leave with it and check again. If it has none, add one.",
                         );
                     }
                 }

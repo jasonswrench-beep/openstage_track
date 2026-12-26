@@ -32,7 +32,7 @@ from another is left out.
 | `path-too-long` (warning) | Over 200 characters |
 | `path-illegal-character` | A name that Windows refuses, or a backslash |
 | `path-case-collision` | Two files whose names differ only in case |
-| `manifest-missing`, `manifest-not-at-root` | No manifest, or it is in a subfolder |
+| `manifest-missing`, `manifest-not-at-root` | No manifest, or it is in a subfolder, or there are several courses in subfolders |
 | `manifest-malformed` | Not well-formed XML |
 | `manifest-invalid` | Breaks the schema (error) or a SCORM rule beyond it (warning) |
 | `metadata-missing` | No schema name or version. A warning in SCORM 1.2 |

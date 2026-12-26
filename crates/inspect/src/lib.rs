@@ -275,6 +275,9 @@ pub fn inspect_file_with(path: impl AsRef<Path>, limits: &Limits) -> io::Result<
     let file = package::open_file(path.as_ref())?;
     let mut report = Report::default();
     if let Some(mut package) = package::Package::open(file, limits, &mut report) {
+        if structure::holds_several(&package, &mut report) {
+            return Ok(report);
+        }
         match structure::choose(&package) {
             Standard::Cmi5 => cmi5::check(&mut package, limits, &mut report),
             Standard::Xapi => tincan::check(&mut package, limits, &mut report),

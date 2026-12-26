@@ -207,6 +207,15 @@
       "launches": null
     },
     {
+      "package": "broken/several-courses.zip",
+      "about": "Two whole courses, each in a folder.",
+      "inspection": [
+        { "code": "manifest-not-at-root", "subject": null, "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
       "package": "broken/manifest-in-subfolder.zip",
       "about": "The whole course sits one folder down.",
       "inspection": [

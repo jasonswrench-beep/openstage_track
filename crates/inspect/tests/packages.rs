@@ -226,6 +226,39 @@ fn a_zip_without_a_manifest_says_what_it_seems_to_be() {
     assert!(message(&["Out/course.zip", "read me.txt"]).contains("\"Out/course.zip\""));
     assert!(message(&["a.zip", "b.zip", "__MACOSX/._a.zip"]).contains("2 other zips"));
     assert!(message(&["notes.txt"]).contains("doesn't look like a course"));
+    let aicc = [
+        "index.html",
+        "Course.AU",
+        "Course.CRS",
+        "Course.DES",
+        "Course.CST",
+    ];
+    assert!(message(&aicc).contains("an AICC course"));
+}
+
+#[test]
+fn a_zip_of_several_courses_says_how_many() {
+    let inspect = |names: &[&str]| {
+        let entries: Vec<_> = names.iter().map(|name| (*name, b"x".as_slice())).collect();
+        Fixture::new(&entries).inspect()
+    };
+    let several = inspect(&[
+        "All/one/imsmanifest.xml",
+        // Part of the first course.
+        "All/one/part/imsmanifest.xml",
+        "All/one-b/cmi5.xml",
+        "All/two/tincan.xml",
+    ]);
+    assert_eq!(codes(&several), [Code::ManifestNotAtRoot]);
+    assert!(several.findings[0].message.contains("holds 3 courses"));
+    assert_eq!(several.standard, None);
+
+    let one = inspect(&["one/imsmanifest.xml", "one/part/imsmanifest.xml"]);
+    assert!(
+        one.findings[0]
+            .message
+            .contains("at \"one/imsmanifest.xml\"")
+    );
 }
 
 #[test]

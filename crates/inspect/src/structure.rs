@@ -13,6 +13,43 @@ use crate::{
     tincan,
 };
 
+/// Whether the zip is a bundle of courses, each in a folder with a manifest of
+/// its own and none at the top. Reports it if so.
+pub fn holds_several(package: &Package, report: &mut Report) -> bool {
+    let names = [cmi5::NAME, manifest::NAME, tincan::NAME];
+    let at_top = |name: &&str| !matches!(package.lookup(name), Lookup::Missing);
+    if names.iter().any(at_top) {
+        return false;
+    }
+    let mut folders: Vec<_> = package
+        .paths()
+        .filter_map(|path| path.rsplit_once('/'))
+        .filter(|(_, name)| names.contains(name))
+        .map(|(folder, _)| format!("{folder}/"))
+        .collect();
+    // A folder now comes right before the ones inside it, which are part of it.
+    folders.sort();
+    folders.dedup_by(|inner, outer| inner.starts_with(outer.as_str()));
+    if folders.len() < 2 {
+        return false;
+    }
+    let message = format!(
+        "This zip holds {} courses, such as the one in \"{}\". An LMS takes one course in each zip. \
+         Make a separate zip of what is inside each course's folder, with its manifest at the top.",
+        folders.len(),
+        folders[0].trim_end_matches('/')
+    );
+    report.add(
+        Code::ManifestNotAtRoot,
+        Severity::Error,
+        None,
+        None,
+        None,
+        message,
+    );
+    true
+}
+
 /// Tells from the manifest's name which standard to check. A package may carry
 /// more than one manifest. One in its proper place comes before one that is
 /// misnamed or misplaced, and then cmi5 comes before SCORM and SCORM before xAPI.
