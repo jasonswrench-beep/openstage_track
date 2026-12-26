@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# A newer push makes the checks of an older one pointless.
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   page:
     runs-on: ubuntu-latest
@@ -27,6 +32,9 @@ jobs:
 
   rust:
     runs-on: windows-latest
+    env:
+      # One folder for all crates, so that what they share is compiled once.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     defaults:
       run:
         working-directory: src-tauri

@@ -24,6 +24,9 @@ const test = base.extend<{ bridge: Bridge; folder: string }>({
   },
 });
 
+// Each test has a program of its own.
+test.describe.configure({ mode: "parallel" });
+
 test.beforeAll(async () => {
   test.setTimeout(600_000);
   await buildBridge();
@@ -75,6 +78,7 @@ for (const standard of STANDARDS) {
       await test.step(name, async () => {
         await open(page, bridge, `${standard}/${name}`);
         await page.getByRole("treeitem").filter({ hasNot: page.getByRole("treeitem") }).first().click();
+        if (name === "good/own-window.zip" && standard === "cmi5") await page.frameLocator("#course iframe").getByRole("button", { name: "Open the course" }).click();
         await expect(lines(page).nth(1)).toBeVisible();
         await page.waitForTimeout(500);
         await page.getByRole("button", { name: "Close course" }).click();
@@ -87,8 +91,77 @@ for (const standard of STANDARDS) {
           seen.push(await report(page, bridge, folder));
         }
         expect(steady(seen[1].scenarios)).toEqual(steady(seen[0].scenarios));
-        expect({ name, outcome: seen[1].outcome, attempts: seen[1].attempts, steps: seen[1].scenarios[0].steps.filter((step: { outcome: string }) => !["pass", "skipped"].includes(step.outcome)), warnings: seen[1].scenarios[0].warnings }).toMatchObject({ outcome: "pass", steps: [], warnings: [] });
+        const { outcome, attempts, scenarios } = seen[1];
+        const steps = scenarios[0].steps.filter((step: { outcome: string }) => !["pass", "skipped"].includes(step.outcome)).map((step: { text: string }) => step.text);
+        // This one reads and writes every other element, but leaves its status to the LMS. The scenario is right to say so.
+        const silent = name === "good/every-element.zip" && standard === "scorm2004";
+        expect({ outcome, steps, warnings: scenarios[0].warnings, played: attempts.map((attempt: { outcome: string; problems: unknown[] }) => [attempt.outcome, attempt.problems]) }).toEqual({
+          outcome: silent ? "warning" : "pass",
+          steps: silent ? ["The course reports a completion status itself"] : [],
+          warnings: [],
+          played: attempts.map(() => ["pass", []]),
+        });
       });
     }
   });
 }
+
+test("a scenario of clicks and checks works on a cmi5 course, and its statements are shown", async ({ page, bridge, folder }) => {
+  await open(page, bridge, "cmi5/good/single-au.zip");
+  await expect(page.locator("#profiles")).toBeHidden();
+  const check = (name: string, that: unknown) => ({ do: "check", name, that, seconds: 5 });
+  await addScenario(page, bridge, folder, {
+    id: "cmi5-outcome",
+    name: "cmi5 outcome",
+    steps: [
+      { do: "open" },
+      check("It begins", { called: { function: "initialize" } }),
+      check("It ends", { called: { function: "terminate" } }),
+      check("Completed", { value: { element: "completion", is: "completed" } }),
+      check("Passed", { value: { element: "success", is: "passed" } }),
+      check("Score", { value: { element: "score", atLeast: "masteryScore" } }),
+      { do: "close" },
+      check("Still passed", { value: { element: "success", is: "passed" } }),
+      check("Commit is not a thing", { called: { function: "commit" } }),
+      check("Says goodbye", { notWarned: ["finish-missing"] }),
+      { do: "open", attempt: "new" },
+      { do: "close", abrupt: true },
+      check("Starting over forgot the first try", { value: { element: "entry", empty: true } }),
+    ],
+  });
+  await run(page, "cmi5 outcome");
+  await page.keyboard.press("Escape");
+  const { scenarios } = await report(page, bridge, folder);
+  const outcomes = scenarios[0].steps.filter((step: { check: boolean }) => step.check).map((step: { text: string; outcome: string }) => [step.text, step.outcome]);
+  expect(outcomes).toEqual([
+    ["It begins", "pass"],
+    ["It ends", "pass"],
+    ["Completed", "pass"],
+    ["Passed", "pass"],
+    ["Score", "pass"],
+    ["Still passed", "pass"],
+    ["Commit is not a thing", "skipped"],
+    ["Says goodbye", "pass"],
+    ["Starting over forgot the first try", "skipped"],
+  ]);
+  // The list has the statements of the run, then those of the lesson played by hand.
+  await page.getByRole("button", { name: "Statements" }).click();
+  const rows = page.locator("#statements tbody tr");
+  await expect(rows.filter({ hasText: "launched" })).toHaveCount(2);
+  await page.getByRole("treeitem").last().click();
+  await expect(rows.filter({ hasText: "launched" })).toHaveCount(1);
+});
+
+test("a course that crashes is not blamed for what the crash cut off", async ({ page, bridge, folder }) => {
+  await open(page, bridge, "cmi5/broken/runtime-no-terminated.zip");
+  await addScenario(page, bridge, folder, { id: "crash", name: "Crash", steps: [{ do: "open" }, { do: "wait", seconds: 1 }, { do: "close", abrupt: true }] });
+  await run(page, "Crash");
+  await expect(results(page).getByRole("row", { name: "Overall" })).toContainText("Pass");
+});
+
+test("a scenario that needs what a standard lacks says so instead of failing", async ({ page, bridge }) => {
+  await open(page, bridge, "xapi/good/single-activity.zip");
+  await page.getByRole("combobox", { name: "Scenario" }).selectOption("Time limit reached");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.locator("#notice")).toHaveText("The scenario can't run: it sets a time limit, and xAPI has nothing to tell a course about that.");
+});
