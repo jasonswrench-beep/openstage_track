@@ -20,8 +20,8 @@
       const wait = (ms) => new Promise((done) => setTimeout(done, ms));
       const within = (promise, ms) => Promise.race([promise, wait(ms)]);
 
-      let popupSays;
-      const popupSaid = new Promise((done) => (popupSays = (...answers) => done(answers)));
+      // On the window itself, where the popup finds it through its opener.
+      const popupSaid = new Promise((done) => (window.popupSays = (...answers) => done(answers)));
 
       const run = async () => {
         api.LMSInitialize("");

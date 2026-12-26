@@ -293,6 +293,8 @@ fn play_hidden(track: &Arc<Track>, runs: Vec<Run>, news: Receiver<()>) -> Result
         });
         Ok(())
     };
+    #[cfg(target_os = "macos")]
+    mac_hidden::windows_say_they_have_the_keyboard();
     let builder = tauri::Builder::default();
     // The person may be typing in another program.
     #[cfg(target_os = "macos")]
@@ -315,6 +317,8 @@ fn hidden_window(app: &App, ready: Sender<()>) -> tauri::Result<WebviewWindow> {
         .inner_size(width, height)
         .visible(false)
         .focused(false)
+        // On a Mac, showing the window must not take the keyboard from the person.
+        .focusable(!cfg!(target_os = "macos"))
         .skip_taskbar(true)
         // Every test starts with an empty browser, apart from the one that Track's window uses.
         .incognito(true)
@@ -384,6 +388,8 @@ fn open_hidden(
         .window_features(features)
         .visible(false)
         .focused(false)
+        // On a Mac, showing the window must not take the keyboard from the person.
+        .focusable(!cfg!(target_os = "macos"))
         .skip_taskbar(true)
         .initialization_script_for_all_frames(ANSWER_MESSAGES)
         .on_download(|_, _| false)
