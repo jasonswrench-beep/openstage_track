@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import { Bridge, buildBridge } from "./bridge.ts";
 
+const packages2004 = fileURLToPath(new URL("../../test-packages/scorm2004", import.meta.url));
 const packages = fileURLToPath(new URL("../../test-packages/scorm12", import.meta.url));
 
 type Text = string | { repeat: string; times: number };
@@ -15,9 +16,10 @@ interface Expected {
     inspection: { code: string; file: string | null; line: number | null }[];
     runtime: { code: string }[] | null;
     launches?: { item: string; session: string | null }[];
+    /** Set if the lessons can't simply be opened one after the other. */
+    play?: string;
   }[];
 }
-const expected = JSON.parse(readFileSync(join(packages, "expected.json"), "utf8")) as Expected;
 
 const test = base.extend<{ bridge: Bridge }>({
   bridge: async ({ page }, use) => {
@@ -33,8 +35,8 @@ test.beforeAll(async () => {
   await buildBridge();
 });
 
-const open = async (page: Page, bridge: Bridge, name: string) => {
-  bridge.choice = join(packages, name);
+const open = async (page: Page, bridge: Bridge, name: string, folder = packages) => {
+  bridge.choice = join(folder, name);
   await page.getByRole("button", { name: "Open package" }).click();
   await expect(page.locator("#announce")).toHaveText(new RegExp(`^${name.split("/").at(-1)} is open`));
 };
@@ -43,12 +45,13 @@ const lines = (page: Page) => page.locator("#log tbody tr");
 const value = (page: Page, element: string) => page.locator("#data").getByRole("row", { name: element }).getByRole("cell");
 const focusedPane = (page: Page) => page.evaluate(() => document.activeElement?.closest(".pane")?.querySelector("h2")?.textContent);
 
-test("every test package shows exactly the expected problems, and its courses play as expected", async ({ page, bridge }) => {
+for (const [standard, folder] of [["SCORM 1.2", packages], ["SCORM 2004", packages2004]]) test(`every ${standard} test package shows exactly the expected problems, and its courses play as expected`, async ({ page, bridge }) => {
+  const expected = JSON.parse(readFileSync(join(folder, "expected.json"), "utf8")) as Expected;
   test.setTimeout(180_000);
   await page.goto("/");
-  for (const { package: name, inspection, runtime, launches } of expected.packages) {
+  for (const { package: name, inspection, runtime, launches, play } of expected.packages) {
     await test.step(name, async () => {
-      await open(page, bridge, name);
+      await open(page, bridge, name, folder);
       await expect(page.locator("#problems-heading")).toHaveText(`Problems (${inspection.length})`);
       const wheres = await page.locator("#problems .where").allTextContents();
       expect(wheres).toHaveLength(inspection.length);
@@ -57,7 +60,7 @@ test("every test package shows exactly the expected problems, and its courses pl
         expect(where).toBeDefined();
         if (file && line) expect(where).toBe(`${file}, line ${line} (${code})`);
       }
-      if (runtime === null || !launches) return;
+      if (runtime === null || !launches || play) return;
 
       await expect(lessons(page)).toHaveCount(launches.length);
       for (const [at, { session }] of launches.entries()) {
@@ -174,6 +177,80 @@ test("a course can ask a question and open a window of its own that finds the co
   const opened = page.waitForEvent("popup");
   await inside.evaluate(() => void window.open("index.html"));
   expect(await (await opened).evaluate(() => typeof (window.opener.parent as any).API)).toBe("object");
+});
+
+const inPlayer = (page: Page) => page.frameLocator("#course iframe");
+const opened = (page: Page) => page.locator("#log").getByText(/^Opened /);
+
+test("SCORM 2004 lessons unlock, resume and start over by the course's rules", async ({ page, bridge }) => {
+  await page.goto("/");
+  await open(page, bridge, "good/unlocked-lesson-3rd.zip", packages2004);
+  await lessons(page).nth(1).click();
+  await expect(inPlayer(page).getByRole("status")).toContainText("Lesson 2");
+  await expect(page.locator("#log")).toContainText("Navigation: open ITEM-2. Nothing opens");
+  await expect(opened(page)).toHaveCount(0);
+
+  await lessons(page).first().click();
+  await expect(value(page, "cmi.success_status")).toHaveText("passed");
+  await lessons(page).nth(1).click();
+  await expect(opened(page).last()).toHaveText("Opened ITEM-2, attempt 1");
+  await expect(value(page, "cmi.completion_status")).toHaveText("completed");
+
+  // Starting over forgets that lesson 1 was passed.
+  await page.getByRole("button", { name: "Start over" }).click();
+  await expect(page.locator("#log").getByText("Navigation: open ITEM-2. Nothing opens")).toHaveCount(2);
+});
+
+for (const edition of ["2nd", "3rd", "4th"]) {
+  test(`a SCORM 2004 ${edition} edition course moves on by itself`, async ({ page, bridge }) => {
+    await page.goto("/");
+    await open(page, bridge, `good/navigation-requests-${edition}.zip`, packages2004);
+    await lessons(page).first().click();
+    const log = page.locator("#log");
+    await expect(log).toContainText("Navigation: continue. Opens ITEM-2");
+    await expect(log).toContainText("Navigation: exitAll. Nothing opens");
+    await expect(opened(page)).toHaveText(["Opened ITEM-1, attempt 1", "Opened ITEM-2, attempt 1"]);
+    await expect(page.locator("#log .warning")).toHaveCount(0);
+    await expect(inPlayer(page).getByRole("status")).not.toBeEmpty();
+    const asked = lines(page).filter({ hasText: "adl.nav.request_valid.continue" });
+    await expect(asked.nth(0)).toContainText('"true"');
+    await expect(asked.nth(1)).toContainText(edition === "2nd" ? '"false"' : '"');
+  });
+}
+
+test("the player's own buttons move through a SCORM 2004 course", async ({ page, bridge }) => {
+  await page.goto("/");
+  await open(page, bridge, "good/navigation-buttons.zip", packages2004);
+  await lessons(page).first().click();
+  const bar = inPlayer(page).getByRole("navigation", { name: "Course navigation" });
+  await bar.getByRole("button", { name: "Previous" }).click();
+  await expect(inPlayer(page).getByRole("status")).not.toBeEmpty();
+  await expect(opened(page)).toHaveCount(1);
+
+  await bar.getByRole("button", { name: "Continue" }).press("Enter");
+  await expect(opened(page).last()).toHaveText("Opened ITEM-2, attempt 1");
+  await expect(bar.getByRole("button", { name: "Continue" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Previous" })).toHaveCount(0);
+  await bar.getByRole("button", { name: "Continue" }).click();
+  await expect(opened(page).last()).toHaveText("Opened ITEM-3, attempt 1");
+  const found = await new AxeBuilder({ page })
+    .include("#course iframe")
+    .exclude({ fromFrames: ["#course iframe", "iframe"] })
+    // The window around the player has these.
+    .disableRules(["landmark-one-main", "page-has-heading-one"])
+    .analyze();
+  expect(found.violations).toEqual([]);
+  await bar.getByRole("button", { name: "Exit course" }).click();
+  await expect(page.locator("#log")).toContainText("Navigation: exitAll. Nothing opens");
+});
+
+test("SCORM 2004 lessons share a data store", async ({ page, bridge }) => {
+  await page.goto("/");
+  await open(page, bridge, "good/shared-data.zip", packages2004);
+  await lessons(page).first().click();
+  await expect(lines(page)).toHaveCount(5);
+  await lessons(page).nth(1).click();
+  await expect(lines(page).filter({ hasText: "GetValue" })).toContainText('"Written in lesson 1"');
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

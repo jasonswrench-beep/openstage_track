@@ -555,7 +555,10 @@ impl<'a> Checker<'a> {
             if self.is_2004()
                 && name == "organization"
                 && self.child(node, "item").is_none()
-                && node.document().descendants().any(|other| self.is(other, "item"))
+                && node
+                    .document()
+                    .descendants()
+                    .any(|other| self.is(other, "item"))
             {
                 self.invalid(
                     node,
@@ -832,6 +835,14 @@ impl<'a> Checker<'a> {
         ];
         let shared_data = matches!(name, "data" | "map");
         if !known.contains(&name) && !(shared_data && is_4th(self.standard)) {
+            // The <adlcp:data> around it is reported already.
+            if name == "map"
+                && node
+                    .parent()
+                    .is_some_and(|parent| parent.has_tag_name((self.adlcp(), "data")))
+            {
+                return;
+            }
             let hint = if shared_data {
                 " The 4th edition added it.".into()
             } else {
@@ -1345,6 +1356,8 @@ impl<'a> Checker<'a> {
                 .find(|child| child.has_tag_name((self.adlcp(), name)))
                 .map(text)
         };
+        // SCORM 2004 says these with sequencing.
+        let only_12 = |name: &str| adlcp(name).filter(|_| !self.is_2004());
         let organization = item
             .ancestors()
             .find(|ancestor| self.is(*ancestor, "organization"))
@@ -1355,9 +1368,9 @@ impl<'a> Checker<'a> {
             title: self.child(item, "title").map(text),
             href: paths::add_parameters(&url, item.attribute("parameters").unwrap_or_default()),
             scorm_type: scorm_type.map(Into::into),
-            prerequisites: adlcp("prerequisites"),
-            mastery_score: adlcp("masteryscore"),
-            max_time_allowed: adlcp("maxtimeallowed"),
+            prerequisites: only_12("prerequisites"),
+            mastery_score: only_12("masteryscore"),
+            max_time_allowed: only_12("maxtimeallowed"),
             time_limit_action: adlcp("timelimitaction").or_else(|| adlcp("timeLimitAction")),
             data_from_lms: adlcp("datafromlms").or_else(|| adlcp("dataFromLMS")),
         })

@@ -1,0 +1,601 @@
+{
+  "standard": "SCORM 2004",
+  "sessions": {
+    "clean": [
+      ["Initialize", ""],
+      ["GetValue", "cmi.learner_name"],
+      ["SetValue", "cmi.score.scaled", "0.9"],
+      ["SetValue", "cmi.success_status", "passed"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["SetValue", "cmi.session_time", "PT1M"],
+      ["Commit", ""],
+      ["Terminate", ""]
+    ],
+    "unlock-one": [
+      ["Initialize", ""],
+      ["SetValue", "cmi.score.scaled", "0.9"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["Terminate", ""]
+    ],
+    "unlock-two": [
+      ["Initialize", ""],
+      ["SetValue", "cmi.score.scaled", "1"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["Terminate", ""]
+    ],
+    "ask-continue": [
+      ["Initialize", ""],
+      ["GetValue", "adl.nav.request_valid.continue"],
+      ["SetValue", "adl.nav.request", "continue"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["Terminate", ""]
+    ],
+    "ask-exit-all": [
+      ["Initialize", ""],
+      ["GetValue", "adl.nav.request_valid.continue"],
+      ["SetValue", "adl.nav.request", "exitAll"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["Terminate", ""]
+    ],
+    "complete": [
+      ["Initialize", ""],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["Terminate", ""]
+    ],
+    "write-shared": [
+      ["Initialize", ""],
+      ["SetValue", "adl.data.0.store", "Written in lesson 1"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["Terminate", ""]
+    ],
+    "read-shared": [
+      ["Initialize", ""],
+      ["GetValue", "adl.data.0.store"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["Terminate", ""]
+    ],
+    "every-element": [
+      ["Initialize", ""],
+      ["GetValue", "cmi.launch_data"],
+      ["GetValue", "cmi.max_time_allowed"],
+      ["GetValue", "cmi.time_limit_action"],
+      ["GetValue", "cmi.completion_threshold"],
+      ["SetValue", "cmi.progress_measure", "0.8"],
+      ["GetValue", "cmi.completion_status"],
+      ["Terminate", ""]
+    ],
+    "suspend-data-4001": [
+      ["Initialize", ""],
+      ["GetValue", "cmi.learner_name"],
+      ["SetValue", "cmi.score.scaled", "0.9"],
+      ["SetValue", "cmi.success_status", "passed"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["SetValue", "cmi.session_time", "PT1M"],
+      ["SetValue", "cmi.suspend_data", {"repeat": "x", "times": 4001}],
+      ["Commit", ""],
+      ["Terminate", ""]
+    ],
+    "suspend-data-64001": [
+      ["Initialize", ""],
+      ["GetValue", "cmi.learner_name"],
+      ["SetValue", "cmi.score.scaled", "0.9"],
+      ["SetValue", "cmi.success_status", "passed"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["SetValue", "cmi.session_time", "PT1M"],
+      ["SetValue", "cmi.suspend_data", {"repeat": "x", "times": 64001}],
+      ["Commit", ""],
+      ["Terminate", ""]
+    ],
+    "location-1001": [
+      ["Initialize", ""],
+      ["GetValue", "cmi.learner_name"],
+      ["SetValue", "cmi.score.scaled", "0.9"],
+      ["SetValue", "cmi.success_status", "passed"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["SetValue", "cmi.session_time", "PT1M"],
+      ["SetValue", "cmi.location", {"repeat": "x", "times": 1001}],
+      ["Commit", ""],
+      ["Terminate", ""]
+    ],
+    "score-90": [
+      ["Initialize", ""],
+      ["GetValue", "cmi.learner_name"],
+      ["SetValue", "cmi.score.scaled", "90"],
+      ["SetValue", "cmi.success_status", "passed"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["SetValue", "cmi.session_time", "PT1M"],
+      ["Commit", ""],
+      ["Terminate", ""]
+    ],
+    "score-below-passing": [
+      ["Initialize", ""],
+      ["GetValue", "cmi.learner_name"],
+      ["SetValue", "cmi.score.scaled", "0.5"],
+      ["SetValue", "cmi.success_status", "passed"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["SetValue", "cmi.session_time", "PT1M"],
+      ["Commit", ""],
+      ["Terminate", ""]
+    ],
+    "no-terminate": [
+      ["Initialize", ""],
+      ["GetValue", "cmi.learner_name"],
+      ["SetValue", "cmi.score.scaled", "0.9"],
+      ["SetValue", "cmi.success_status", "passed"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["SetValue", "cmi.session_time", "PT1M"],
+      ["Commit", ""]
+    ],
+    "with-progress": [
+      ["Initialize", ""],
+      ["GetValue", "cmi.learner_name"],
+      ["SetValue", "cmi.score.scaled", "0.9"],
+      ["SetValue", "cmi.success_status", "passed"],
+      ["SetValue", "cmi.completion_status", "completed"],
+      ["SetValue", "cmi.session_time", "PT1M"],
+      ["SetValue", "cmi.progress_measure", "1"],
+      ["Commit", ""],
+      ["Terminate", ""]
+    ]
+  },
+  "packages": [
+    {
+      "package": "good/single-sco-2nd.zip",
+      "standard": "scorm-2004-2nd",
+      "about": "One lesson with a passing score and an attempt limit, and one handout. The 2nd edition packages below start from this one.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "good/single-sco-3rd.zip",
+      "standard": "scorm-2004-3rd",
+      "about": "One lesson with a passing score and an attempt limit, and one handout. The 3rd edition packages below start from this one.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "good/single-sco-4th.zip",
+      "standard": "scorm-2004-4th",
+      "about": "One lesson with a passing score and an attempt limit, and one handout. The 4th edition packages below start from this one.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "good/unlocked-lesson-2nd.zip",
+      "standard": "scorm-2004-2nd",
+      "about": "The second lesson opens only once the first is passed, through a global objective.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "lesson1/index.html", "session": "unlock-one"},
+        {"item": "ITEM-2", "launch": "lesson2/index.html", "session": "unlock-two"}
+      ]
+    },
+    {
+      "package": "good/unlocked-lesson-3rd.zip",
+      "standard": "scorm-2004-3rd",
+      "about": "The second lesson opens only once the first is passed, through a global objective.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "lesson1/index.html", "session": "unlock-one"},
+        {"item": "ITEM-2", "launch": "lesson2/index.html", "session": "unlock-two"}
+      ]
+    },
+    {
+      "package": "good/unlocked-lesson-4th.zip",
+      "standard": "scorm-2004-4th",
+      "about": "The second lesson opens only once the first is passed, through a global objective.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "lesson1/index.html", "session": "unlock-one"},
+        {"item": "ITEM-2", "launch": "lesson2/index.html", "session": "unlock-two"}
+      ]
+    },
+    {
+      "package": "good/navigation-requests-2nd.zip",
+      "standard": "scorm-2004-2nd",
+      "about": "Lessons open in order only. The first asks for the next one, and the second one ends the course.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "lesson1/index.html", "session": "ask-continue"},
+        {"item": "ITEM-2", "launch": "lesson2/index.html", "session": "ask-exit-all"}
+      ],
+      "play": "Open the first lesson. The course does the rest."
+    },
+    {
+      "package": "good/navigation-requests-3rd.zip",
+      "standard": "scorm-2004-3rd",
+      "about": "Lessons open in order only. The first asks for the next one, and the second one ends the course.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "lesson1/index.html", "session": "ask-continue"},
+        {"item": "ITEM-2", "launch": "lesson2/index.html", "session": "ask-exit-all"}
+      ],
+      "play": "Open the first lesson. The course does the rest."
+    },
+    {
+      "package": "good/navigation-requests-4th.zip",
+      "standard": "scorm-2004-4th",
+      "about": "Lessons open in order only. The first asks for the next one, and the second one ends the course.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "lesson1/index.html", "session": "ask-continue"},
+        {"item": "ITEM-2", "launch": "lesson2/index.html", "session": "ask-exit-all"}
+      ],
+      "play": "Open the first lesson. The course does the rest."
+    },
+    {
+      "package": "good/navigation-buttons.zip",
+      "standard": "scorm-2004-4th",
+      "about": "Lessons open in order only, with the player's own buttons. The second lesson hides Previous.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "lesson1/index.html", "session": "complete"},
+        {"item": "ITEM-2", "launch": "lesson2/index.html", "session": "complete"},
+        {"item": "ITEM-3", "launch": "lesson3/index.html", "session": "complete"}
+      ],
+      "play": "Open the first lesson, then use the buttons."
+    },
+    {
+      "package": "good/shared-data.zip",
+      "standard": "scorm-2004-4th",
+      "about": "The first lesson writes to a shared data store, and the second reads it.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "lesson1/index.html", "session": "write-shared"},
+        {"item": "ITEM-2", "launch": "lesson2/index.html", "session": "read-shared"}
+      ]
+    },
+    {
+      "package": "good/shared-sequencing.zip",
+      "standard": "scorm-2004-4th",
+      "about": "Two lessons take their rules from a `sequencingCollection`.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "lesson1/index.html", "session": "complete"},
+        {"item": "ITEM-2", "launch": "lesson2/index.html", "session": "complete"}
+      ]
+    },
+    {
+      "package": "good/every-element.zip",
+      "standard": "scorm-2004-4th",
+      "about": "Every ADL item element, and the sequencing parts that ADL adds.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "lesson1/index.html", "session": "every-element"}
+      ]
+    },
+    {
+      "package": "broken/metadata-missing.zip",
+      "standard": "scorm-2004-4th",
+      "about": "No `<metadata>`, so the edition is not stated.",
+      "inspection": [
+        {"code": "metadata-missing", "subject": "metadata", "file": "imsmanifest.xml", "line": 2}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/schemaversion-unknown.zip",
+      "standard": "scorm-2004-4th",
+      "about": "The schema version is \"2004 5th Edition\".",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "schemaversion", "file": "imsmanifest.xml", "line": 10}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/namespace-from-1.2.zip",
+      "standard": "scorm-2004-3rd",
+      "about": "The content packaging namespace of SCORM 1.2.",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": null, "file": "imsmanifest.xml", "line": 2}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/scormtype-lowercase.zip",
+      "standard": "scorm-2004-4th",
+      "about": "`adlcp:scormtype`, as SCORM 1.2 spells it, in place of `adlcp:scormType`.",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "RES-1", "file": "imsmanifest.xml", "line": 37}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/mastery-score-from-1.2.zip",
+      "standard": "scorm-2004-4th",
+      "about": "`<adlcp:masteryscore>`, which SCORM 2004 replaced with an objective.",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "masteryscore", "file": "imsmanifest.xml", "line": 17}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/time-limit-action-unknown.zip",
+      "standard": "scorm-2004-4th",
+      "about": "`<adlcp:timeLimitAction>` is \"stop\".",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "timeLimitAction", "file": "imsmanifest.xml", "line": 17}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/organization-empty.zip",
+      "standard": "scorm-2004-4th",
+      "about": "A second organization without items.",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "ORG-2", "file": "imsmanifest.xml", "line": 35}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/file-missing.zip",
+      "standard": "scorm-2004-4th",
+      "about": "The handout is not in the zip.",
+      "inspection": [
+        {"code": "file-missing", "subject": "extras/handout.html", "file": "imsmanifest.xml", "line": 45}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/reference-item-unresolved.zip",
+      "standard": "scorm-2004-4th",
+      "about": "An item points to a resource that does not exist.",
+      "inspection": [
+        {"code": "reference-unresolved", "subject": "RES-9", "file": "imsmanifest.xml", "line": 34}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/edition-shared-data-in-3rd.zip",
+      "standard": "scorm-2004-3rd",
+      "about": "`<adlcp:data>`, which came with the 4th edition.",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "data", "file": "imsmanifest.xml", "line": 17}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/edition-completion-threshold-in-3rd.zip",
+      "standard": "scorm-2004-3rd",
+      "about": "An attribute of `<adlcp:completionThreshold>` that came with the 4th edition.",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "minProgressMeasure", "file": "imsmanifest.xml", "line": 17}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "with-progress"}
+      ]
+    },
+    {
+      "package": "broken/edition-hide-suspend-all-in-2nd.zip",
+      "standard": "scorm-2004-2nd",
+      "about": "Hides the `suspendAll` button, which came with the 3rd edition.",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "hideLMSUI", "file": "imsmanifest.xml", "line": 19}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/sequencing-condition-unknown.zip",
+      "standard": "scorm-2004-4th",
+      "about": "A rule with a condition that SCORM does not have.",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "condition", "file": "imsmanifest.xml", "line": 21}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/sequencing-attribute-wrong-case.zip",
+      "standard": "scorm-2004-4th",
+      "about": "`attemptlimit` in place of `attemptLimit`.",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "attemptlimit", "file": "imsmanifest.xml", "line": 26}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/sequencing-measure-out-of-range.zip",
+      "standard": "scorm-2004-4th",
+      "about": "A passing score of 80. The range is -1 to 1.",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "minNormalizedMeasure", "file": "imsmanifest.xml", "line": 29}
+      ],
+      "runtime": null,
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": null}
+      ]
+    },
+    {
+      "package": "broken/sequencing-elements-out-of-order.zip",
+      "standard": "scorm-2004-4th",
+      "about": "`<imsss:limitConditions>` comes before `<imsss:sequencingRules>`.",
+      "inspection": [
+        {"code": "manifest-invalid", "subject": "limitConditions", "file": "imsmanifest.xml", "line": 18}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/sequencing-objective-unresolved.zip",
+      "standard": "scorm-2004-4th",
+      "about": "A rule about an objective that the activity does not have.",
+      "inspection": [
+        {"code": "reference-unresolved", "subject": "OBJ-9", "file": "imsmanifest.xml", "line": 21}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/sequencing-objective-duplicate.zip",
+      "standard": "scorm-2004-4th",
+      "about": "Two objectives of one activity have the same ID.",
+      "inspection": [
+        {"code": "identifier-duplicate", "subject": "OBJ-1", "file": "imsmanifest.xml", "line": 31}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/sequencing-shared-unresolved.zip",
+      "standard": "scorm-2004-4th",
+      "about": "Rules taken from a shared set that does not exist.",
+      "inspection": [
+        {"code": "reference-unresolved", "subject": "NOT-THERE", "file": "imsmanifest.xml", "line": 17}
+      ],
+      "runtime": [],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"}
+      ]
+    },
+    {
+      "package": "broken/sequencing-unreachable.zip",
+      "standard": "scorm-2004-4th",
+      "about": "Choice and flow are both off for a module, so nothing in it can be opened.",
+      "inspection": [
+        {"code": "sequencing-unreachable", "subject": "MODULE-1", "file": "imsmanifest.xml", "line": 18}
+      ],
+      "runtime": null,
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "clean"},
+        {"item": "ITEM-2", "launch": "extras/handout.html", "session": null}
+      ]
+    },
+    {
+      "package": "broken/runtime-suspend-data-too-long-2nd.zip",
+      "standard": "scorm-2004-2nd",
+      "about": "Suspend data of 4,001 characters. The 2nd edition's limit is 4,000.",
+      "inspection": [],
+      "runtime": [
+        {"code": "value-too-long", "subject": "cmi.suspend_data", "file": null, "line": null}
+      ],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "suspend-data-4001"}
+      ]
+    },
+    {
+      "package": "broken/runtime-suspend-data-too-long-4th.zip",
+      "standard": "scorm-2004-4th",
+      "about": "Suspend data of 64,001 characters. The limit is 64,000.",
+      "inspection": [],
+      "runtime": [
+        {"code": "value-too-long", "subject": "cmi.suspend_data", "file": null, "line": null}
+      ],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "suspend-data-64001"}
+      ]
+    },
+    {
+      "package": "broken/runtime-location-too-long.zip",
+      "standard": "scorm-2004-4th",
+      "about": "A location of 1,001 characters. The limit is 1,000.",
+      "inspection": [],
+      "runtime": [
+        {"code": "value-too-long", "subject": "cmi.location", "file": null, "line": null}
+      ],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "location-1001"}
+      ]
+    },
+    {
+      "package": "broken/runtime-score-out-of-range.zip",
+      "standard": "scorm-2004-4th",
+      "about": "A scaled score of 90. The range is -1 to 1, so the LMS refuses it, and without a score the \"passed\" does not count.",
+      "inspection": [],
+      "runtime": [
+        {"code": "value-out-of-range", "subject": "cmi.score.scaled", "file": null, "line": null},
+        {"code": "status-overridden", "subject": "cmi.success_status", "file": null, "line": null}
+      ],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "score-90"}
+      ]
+    },
+    {
+      "package": "broken/runtime-status-overridden.zip",
+      "standard": "scorm-2004-4th",
+      "about": "The course says \"passed\" with a score below the passing score.",
+      "inspection": [],
+      "runtime": [
+        {"code": "status-overridden", "subject": "cmi.success_status", "file": null, "line": null}
+      ],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "score-below-passing"}
+      ]
+    },
+    {
+      "package": "broken/runtime-no-terminate.zip",
+      "standard": "scorm-2004-4th",
+      "about": "The course never calls `Terminate`.",
+      "inspection": [],
+      "runtime": [
+        {"code": "finish-missing", "subject": "Terminate", "file": null, "line": null}
+      ],
+      "launches": [
+        {"item": "ITEM-1", "launch": "index.html", "session": "no-terminate"}
+      ]
+    }
+  ]
+}

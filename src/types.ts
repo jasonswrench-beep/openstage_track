@@ -26,6 +26,8 @@ export type LogEntry = { index: number } & (
       notes: readonly string[];
     }
   | { kind: "launched"; time: string; sco: string; attempt: number; entry: string }
+  /** SCORM 2004 only: someone asked to go somewhere in the course, and the sequencing rules decided. */
+  | { kind: "navigation"; time: string; request: string; opened: string | null; notes: readonly string[] }
   | { kind: "closed"; time: string; finished: boolean; warnings: readonly Warning[] }
 );
 

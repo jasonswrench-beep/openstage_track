@@ -164,6 +164,8 @@ const isGroup = (pattern: string) =>
   pattern === "cmi" || pattern === "adl" || pattern === "adl.nav" || CHILDREN.has(pattern) || ARRAYS.has(pattern);
 
 export class DataModel {
+  /** The statuses as the course set them. */
+  readonly #reported = new Map<string, string>();
   readonly #values: Map<string, string>;
   readonly #options: ModelOptions;
 
@@ -249,12 +251,13 @@ export class DataModel {
     if (before === undefined) warnings.push(...this.#checkCount(name));
     changes[name] = stored;
     for (const [changed, to] of Object.entries(changes)) this.#values.set(changed, to);
-    this.#evaluate(name, { warnings, notes, changes });
+    if (name === "cmi.completion_status" || name === "cmi.success_status") this.#reported.set(name, value);
+    this.#evaluate(name, { notes, changes });
     return { warnings, notes, changes };
   }
 
   /** Lets progress and the score decide the statuses, where the manifest has a threshold for them. */
-  #evaluate(name: string, { warnings, notes, changes }: SetResult): void {
+  #evaluate(name: string, { notes, changes }: Pick<SetResult, "notes" | "changes">): void {
     const decide = (status: string, threshold: string, measure: string, reached: string, missed: string) => {
       if (name !== status && name !== measure) return;
       const limit = this.peek(threshold);
@@ -269,14 +272,33 @@ export class DataModel {
         reading === undefined
           ? `the manifest sets ${threshold} and the course has not set ${measure}`
           : `${measure} is ${reading} and ${threshold} is ${limit}`;
-      const message = `The LMS set ${status} to "${wanted}" because ${reason}.`;
-      if (name === status) warnings.push({ code: "status-overridden", message: `${message} The course's own "${current}" does not count.` });
-      else notes.push(message);
+      notes.push(`The LMS set ${status} to "${wanted}" because ${reason}.`);
     };
     decide("cmi.completion_status", "cmi.completion_threshold", "cmi.progress_measure", "completed", "incomplete");
     if (this.#options.behavior.scoreDecidesStatus) {
       decide("cmi.success_status", "cmi.scaled_passing_score", "cmi.score.scaled", "passed", "failed");
     }
+  }
+
+  /**
+   * Statuses that ended up different from what the course said. Only worth asking at the end, since the course may
+   * report its score or progress after its status.
+   */
+  overruled(): Warning[] {
+    return [...this.#reported].flatMap(([status, reported]): Warning[] => {
+      const counts = this.peek(status);
+      const harmless = counts === "unknown" && !["completed", "passed", "failed"].includes(reported);
+      if (counts === reported || harmless) return [];
+      const [measure, threshold] =
+        status === "cmi.completion_status"
+          ? ["cmi.progress_measure", "cmi.completion_threshold"]
+          : ["cmi.score.scaled", "cmi.scaled_passing_score"];
+      const message =
+        `The course set ${status} to "${reported}", but the LMS counts it as "${counts}". The manifest sets ` +
+        `${threshold} to ${this.peek(threshold)}, so ${measure} decides, and the course ` +
+        `${this.peek(measure) === undefined ? "never set it" : `set it to ${this.peek(measure)}`}.`;
+      return [{ code: "status-overridden", message }];
+    });
   }
 
   #storeRights(name: string) {

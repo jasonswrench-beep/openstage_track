@@ -20,8 +20,8 @@ export interface EmulatorOptions {
   model: DataModel;
   behavior: Behavior;
   onCall: (record: CallRecord) => void;
-  /** After a call that makes the LMS save, and after a successful Terminate. */
-  onSaved?: (terminated: boolean) => void;
+  /** After a successful Terminate has been recorded. */
+  onTerminated?: () => void;
   now?: () => Date;
 }
 
@@ -67,11 +67,12 @@ export function createScorm2004Api(options: EmulatorOptions): Scorm2004Api {
       const returned = calls.run("Terminate", [parameter], "false", (effects) => {
         requireRunning("112", "113");
         requireEmpty(parameter);
+        effects.warnings.push(...model.overruled());
         warnAboutLostPlace(effects);
         state = "terminated";
         return "true";
       });
-      if (returned === "true") options.onSaved?.(true);
+      if (returned === "true") options.onTerminated?.();
       return returned;
     },
 
@@ -81,27 +82,21 @@ export function createScorm2004Api(options: EmulatorOptions): Scorm2004Api {
         return model.get(elementName(element, "301"));
       }),
 
-    SetValue: (element, value) => {
-      const returned = calls.run("SetValue", [element, value], "false", (effects) => {
+    SetValue: (element, value) =>
+      calls.run("SetValue", [element, value], "false", (effects) => {
         requireRunning("132", "133");
         const name = elementName(element, "351");
         if (value === undefined || value === null) throw new ScormError("406", `The course sent no value for ${name}.`);
         Object.assign(effects, model.set(name, String(value)));
         return "true";
-      });
-      if (returned === "true" && behavior.save === "always") options.onSaved?.(false);
-      return returned;
-    },
+      }),
 
-    Commit: (parameter) => {
-      const returned = calls.run("Commit", [parameter], "false", () => {
+    Commit: (parameter) =>
+      calls.run("Commit", [parameter], "false", () => {
         requireRunning("142", "143");
         requireEmpty(parameter);
         return "true";
-      });
-      if (returned === "true" && behavior.save !== "terminate") options.onSaved?.(false);
-      return returned;
-    },
+      }),
 
     GetLastError: () => calls.lastError("GetLastError"),
     GetErrorString: (code) => calls.errorString("GetErrorString", code),

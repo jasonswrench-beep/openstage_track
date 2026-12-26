@@ -6,7 +6,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use openstage_scenario::{
-    Host, Named, Plan, RunResult, SCORM_12, Scenario, SessionStep, Step, run_profiles,
+    Host, Named, Plan, RunResult, SCORM_12, SCORM_2004, Scenario, SessionStep, Step, run_profiles,
 };
 use serde::Serialize;
 use track_server::{Profile, TrackServer};
@@ -183,8 +183,7 @@ impl Track {
         package.runs.make_way().map_err(|error| error.to_string())?;
         let player = package.player.as_ref();
         let player = player.ok_or_else(|| nothing_open().to_string())?;
-        let found = package.report.items.get(item);
-        let sco = sco_for(found.ok_or_else(|| nothing_open().to_string())?);
+        let sco = sco_for(&package.report, item).ok_or_else(|| nothing_open().to_string())?;
         if sco.asset {
             return Err(
                 "this page never talks to an LMS, so a scenario has nothing to check".into(),
@@ -224,6 +223,11 @@ impl Track {
         });
         package.runs.latest = Some(Arc::clone(&progress));
         let folder = Arc::clone(&player.folder);
+        let words = if sco.scorm2004.is_some() {
+            &SCORM_2004
+        } else {
+            &SCORM_12
+        };
         let thread = std::thread::Builder::new()
             .name("scenario".into())
             .spawn(move || {
@@ -231,7 +235,7 @@ impl Track {
                     &Plan {
                         root: folder.path(),
                         sco: &sco,
-                        words: &SCORM_12,
+                        words,
                         scenario: &scenario,
                         profile: &profiles[0],
                     },

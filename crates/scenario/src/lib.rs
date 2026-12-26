@@ -20,4 +20,4 @@ pub use scenario::{
     Attempt, CallTest, Check, Condition, Learner, Number, Otherwise, Overrides, Scenario,
     ScreenTest, SessionStep, Step, ValueTest,
 };
-pub use words::{SCORM_12, Vocabulary};
+pub use words::{SCORM_12, SCORM_2004, Vocabulary};

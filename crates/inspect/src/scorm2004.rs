@@ -49,6 +49,16 @@ pub struct Activity {
     pub children: Vec<Activity>,
 }
 
+impl Activity {
+    /// The activity, here or below, that launches an item of the report.
+    pub fn find(&self, item: usize) -> Option<&Self> {
+        if self.item == Some(item) {
+            return Some(self);
+        }
+        self.children.iter().find_map(|child| child.find(item))
+    }
+}
+
 /// When progress alone decides completion.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -67,6 +67,14 @@
             "passed"
           ]
         }
+      },
+      "onlyIf": {
+        "value": {
+          "element": "entry",
+          "noneOf": [
+            "ab-initio"
+          ]
+        }
       }
     },
     {

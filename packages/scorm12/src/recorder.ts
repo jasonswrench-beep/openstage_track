@@ -1,6 +1,8 @@
 import type { CallRecord } from "./calls.ts";
 
-export type Message = { seq: number } & (({ kind: "call" } & CallRecord) | { kind: "closing" });
+type Body = ({ kind: "call" } & CallRecord) | { kind: "closing" } | ({ kind: "opened" | "navigate" } & Record<string, unknown>);
+
+export type Message = { seq: number } & Body;
 
 /** Posts a JSON body. `unloading` asks for delivery that outlives the page. */
 export type Send = (body: string, unloading: boolean) => Promise<void>;
@@ -24,7 +26,23 @@ export class Recorder {
   }
 
   call(record: CallRecord): void {
-    this.#add({ seq: this.#nextSeq++, kind: "call", ...record });
+    this.add({ kind: "call", ...record });
+  }
+
+  add(body: Body): void {
+    const message = { seq: this.#nextSeq++, ...body };
+    if (this.#closing) {
+      this.#sendLast([message]);
+      return;
+    }
+    this.#unconfirmed.push(message);
+    void this.#pump();
+  }
+
+  /** Waits until the server has everything, but no longer than `patience` milliseconds. */
+  async delivered(patience: number): Promise<void> {
+    const deadline = Date.now() + patience;
+    while (this.#unconfirmed.length > 0 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
   }
 
   /** The page is going away. Calls the course makes from now on are sent at once. */
@@ -33,15 +51,6 @@ export class Recorder {
     this.#closing = true;
     this.#unconfirmed.push({ seq: this.#nextSeq++, kind: "closing" });
     this.#sendLast(this.#unconfirmed);
-  }
-
-  #add(message: Message): void {
-    if (this.#closing) {
-      this.#sendLast([message]);
-      return;
-    }
-    this.#unconfirmed.push(message);
-    void this.#pump();
   }
 
   async #pump(): Promise<void> {

@@ -10,8 +10,9 @@ export type Values = Record<string, string>;
 /** A lesson that was open, as the server remembers it. */
 export interface Visit {
   activity: string;
-  /** What the LMS saved, or null if it never did. */
-  values: Values | null;
+  /** What the LMS saved, or what the lesson opened with if it never saved anything. */
+  values: Values;
+  initialized: boolean;
   terminated: boolean;
 }
 
@@ -37,6 +38,8 @@ export interface CourseVisit {
   request: OpenRequest | null;
   /** Forget everything about the learner first. */
   startOver: boolean;
+  /** Values that a scenario sets for one lesson instead of the manifest's. */
+  overrides?: { activity: string; values: Values };
 }
 
 export interface Delivery {
@@ -95,9 +98,9 @@ export class CourseRun {
   }
 
   /** Whether sequencing would follow a request if the open lesson ended now with these values. */
-  try(request: Request, activity: string | null, values: Values | null): { opens: boolean; refused: string | null } {
+  try(request: Request, activity: string | null, values: Values): { opens: boolean; refused: string | null } {
     const trial = new Tracking(this.#visit.course, this.tracking.state);
-    if (activity !== null) record(this.#visit, trial, { activity, values, terminated: true }, request.type);
+    if (activity !== null) record(this.#visit, trial, { activity, values, initialized: true, terminated: true }, request.type);
     const { delivered, refused } = this.#sequencer(trial).process(request);
     return { opens: delivered !== null, refused };
   }
@@ -159,19 +162,27 @@ export class CourseRun {
   /** Opens a lesson again within the same attempt. */
   #reopen(activity: Activity, left: Visit, message: string | null, notes: string[]): Opening {
     const progress = this.tracking.progress(activity);
-    const entry = progress.suspended ? "resume" : left.values === null ? "ab-initio" : "";
+    const before = left.values["cmi.entry"] as Delivery["entry"];
+    const entry = progress.suspended ? "resume" : left.initialized ? "" : before;
     progress.suspended = false;
     return { delivery: this.#delivery(activity, entry), message, notes };
   }
 
   #delivery(activity: Activity, entry?: Delivery["entry"]): Delivery {
     const { attempts, values } = this.tracking.progress(activity);
+    const { overrides } = this.#visit;
     const starts = entry ?? (values === null ? "ab-initio" : "resume");
     return {
       activity,
       attempt: attempts + (this.tracking.state.earlier[activity.id] ?? 0),
       entry: starts,
-      values: { ...initialValues(this.#visit, this.tracking, activity), ...values, ...this.#stores(activity), "cmi.entry": starts },
+      values: {
+        ...initialValues(this.#visit, this.tracking, activity),
+        ...values,
+        ...this.#stores(activity),
+        ...(overrides?.activity === activity.id ? overrides.values : {}),
+        "cmi.entry": starts,
+      },
     };
   }
 
@@ -210,7 +221,8 @@ function record(
   take("adl.nav.request");
   const session = take("cmi.session_time");
   if (session) values["cmi.total_time"] = addDurations(values["cmi.total_time"] ?? "PT0H0M0S", session);
-  progress.suspended = exit === "suspend";
+  // A lesson that never initialized was not really visited.
+  progress.suspended = exit === "suspend" || (!left.initialized && values["cmi.entry"] === "resume");
   if (!progress.suspended && next !== "suspendAll" && !behavior.keepWithoutSuspend) {
     take("cmi.suspend_data");
     take("cmi.location");

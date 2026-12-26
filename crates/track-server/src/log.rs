@@ -57,12 +57,24 @@ pub struct LogEntry {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Record {
     Call(CallRecord),
-    /// The course page loaded. `entry` is what `cmi.core.entry` holds.
+    /// The course page loaded. `entry` is what `cmi.core.entry` or
+    /// `cmi.entry` holds.
     Launched {
         time: String,
         entry: String,
     },
-    /// The course page went away. `finished` is false without an `LMSFinish`.
+    /// SCORM 2004 sequencing followed a request, or the course's rules did
+    /// something. `opened` is the lesson that opens next, if one does.
+    Navigation {
+        time: String,
+        /// Such as "continue", or "choice ITEM-2".
+        request: String,
+        opened: Option<String>,
+        /// What the course's rules did, or why nothing opens.
+        notes: Vec<String>,
+    },
+    /// The course page went away. `finished` is false without an `LMSFinish` or
+    /// `Terminate`.
     #[serde(rename_all = "camelCase")]
     Closed {
         time: String,

@@ -1,4 +1,4 @@
-//! Plays an unpacked SCORM 1.2 package from a server that only this computer
+//! Plays an unpacked SCORM package from a server that only this computer
 //! can reach, and records every call the course makes.
 //!
 //! ```no_run
@@ -16,6 +16,7 @@
 mod http;
 mod log;
 mod profile;
+mod scorm2004;
 mod session;
 mod stage;
 mod timespan;
@@ -32,6 +33,7 @@ use tokio::runtime::Runtime;
 
 pub use log::{CallRecord, LogEntry, Record, Warning};
 pub use profile::{Behavior, CallOrder, IgnoredChange, LengthIn, OverLimit, Profile, Save};
+pub use scorm2004::Scorm2004;
 pub use session::DataSnapshot;
 use session::Session;
 use stage::Stage;
@@ -51,6 +53,9 @@ pub struct Sco {
     pub data_from_lms: Option<String>,
     /// The manifest calls it an asset: a plain file that makes no API calls.
     pub asset: bool,
+    /// The course that the lesson is part of, if this is SCORM 2004. The lesson's
+    /// `id` is then an activity in it, and the values above replace the course's.
+    pub scorm2004: Option<Scorm2004>,
 }
 
 impl Sco {

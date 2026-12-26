@@ -19,6 +19,8 @@ export function describe(entry: LogEntry): [string, string, string, string] {
       ];
     case "launched":
       return [`Opened ${entry.sco}, attempt ${entry.attempt}${entry.entry === "resume" ? ", resuming" : ""}`, "", "", ""];
+    case "navigation":
+      return [`Navigation: ${entry.request}. ${entry.opened === null ? "Nothing opens" : `Opens ${entry.opened}`}`, "", "", ""];
     case "closed":
       return [entry.finished ? "Course closed" : "Course closed without finishing", "", "", ""];
   }
@@ -37,10 +39,10 @@ export function showLog(body: HTMLElement): (entries: LogEntry[]) => void {
     const following = body.scrollHeight - body.scrollTop - body.clientHeight < 8;
     for (const entry of entries) {
       const cells = describe(entry).map((text) => el("td", {}, text));
-      if (entry.kind !== "launched") {
+      if ("warnings" in entry) {
         for (const warning of entry.warnings) cells[0].append(el("p", { class: "warning" }, `⚠ Warning: ${warning.message} (${warning.code})`));
       }
-      if (entry.kind === "call") for (const note of entry.notes) cells[0].append(el("p", { class: "note" }, `Track: ${note}`));
+      if ("notes" in entry) for (const note of entry.notes) cells[0].append(el("p", { class: "note" }, `Track: ${note}`));
       const failed = entry.kind === "call" && entry.errorCode !== "0";
       rows.append(
         el("tr", failed ? { class: "failed" } : {}, el("td", {}, String(entry.index + 1)), el("td", {}, clock(entry.time)), ...cells),

@@ -5,13 +5,14 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::{Deserialize, Serialize};
 
 use crate::log::{CallRecord, LogEntry, Record, Warning};
+use crate::scorm2004::{Course, Opened, Visit, VisitInfo};
 use crate::{timespan, Behavior, LessonMode, Save, Sco, Settings};
 
-/// Courses often call `LMSFinish` while the page is unloading, so its last calls
+/// Courses often finish while the page is unloading, so its last calls
 /// can arrive just after it reports closing. Wait for this much silence.
 const QUIET: Duration = Duration::from_millis(250);
 
-type Values = BTreeMap<String, String>;
+pub type Values = BTreeMap<String, String>;
 type Listener = Arc<dyn Fn() + Send + Sync>;
 
 /// Current data-model values, by full element name.
@@ -35,6 +36,12 @@ pub struct Message {
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum MessageBody {
     Call(Box<CallRecord>),
+    /// SCORM 2004 only: what the page opened after it followed the sequencing.
+    Opened(Box<Opened>),
+    /// SCORM 2004 only: where to go once the page has loaded again.
+    Navigate {
+        request: serde_json::Value,
+    },
     Closing,
 }
 
@@ -47,6 +54,9 @@ pub struct LaunchInfo {
     course_url: String,
     data: Values,
     behavior: Behavior,
+    /// If present, the page works out what to open, and `data` is empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scorm2004: Option<VisitInfo>,
 }
 
 /// The learner's saved progress in one SCO.
@@ -72,6 +82,10 @@ struct Launch {
     sco: String,
     attempt: u32,
     asset: bool,
+    /// Which SCORM 2004 course it belongs to, if any.
+    course: Option<String>,
+    /// A lesson opened. Always so in SCORM 1.2.
+    opened: bool,
     save: Save,
     keep_without_suspend: bool,
     data: DataSnapshot,
@@ -91,15 +105,56 @@ struct Launch {
     closed: bool,
 }
 
+impl Launch {
+    fn new(sco: &Sco, behavior: &Behavior, values: Values) -> Self {
+        Self {
+            sco: sco.id.clone(),
+            attempt: 1,
+            asset: sco.asset,
+            course: None,
+            opened: true,
+            save: behavior.save,
+            keep_without_suspend: behavior.keep_without_suspend,
+            kept: values.clone(),
+            killed: false,
+            data: DataSnapshot {
+                values,
+                uncommitted: BTreeSet::new(),
+            },
+            next_seq: 1,
+            early: BTreeMap::new(),
+            last_heard: Instant::now(),
+            initialized: false,
+            finished: false,
+            saved: false,
+            closing: false,
+            closed: false,
+        }
+    }
+
+    /// The call that ends the course, as this standard names it.
+    fn finish(&self) -> &'static str {
+        if self.course.is_some() {
+            "Terminate"
+        } else {
+            "LMSFinish"
+        }
+    }
+}
+
 struct Selection {
     sco: Sco,
     new_attempt: bool,
+    /// The page has not loaded since.
+    fresh: bool,
 }
 
 #[derive(Default)]
 struct State {
     selection: Option<Selection>,
     attempts: HashMap<String, Attempt>,
+    /// SCORM 2004 courses, by the identifier of their organization.
+    courses: HashMap<String, Course>,
     launches: Vec<Launch>,
     log: Vec<LogEntry>,
     listener: Option<Listener>,
@@ -135,7 +190,11 @@ impl Session {
     }
 
     pub fn select(&self, sco: Sco, new_attempt: bool) {
-        self.lock().selection = Some(Selection { sco, new_attempt });
+        self.lock().selection = Some(Selection {
+            sco,
+            new_attempt,
+            fresh: true,
+        });
     }
 
     pub fn log_from(&self, first: usize) -> Vec<LogEntry> {
@@ -249,7 +308,30 @@ impl Session {
 
 impl State {
     fn begin(&mut self, settings: &Settings, course_base: &str) -> Option<LaunchInfo> {
-        let Selection { sco, new_attempt } = self.selection.as_mut()?;
+        let Selection {
+            sco,
+            new_attempt,
+            fresh,
+        } = self.selection.as_mut()?;
+        let fresh = std::mem::take(fresh);
+        if let Some(manifest) = &sco.scorm2004 {
+            let course = self.courses.entry(manifest.id().into()).or_default();
+            let start_over = std::mem::take(new_attempt);
+            let visit = course.visit(settings, sco, manifest, fresh, start_over);
+            let info = LaunchInfo {
+                launch: self.launches.len() + 1,
+                title: sco.title.clone(),
+                course_url: course_base.into(),
+                data: Values::new(),
+                behavior: settings.profile.behavior.clone(),
+                scorm2004: Some(visit),
+            };
+            let mut launch = Launch::new(sco, &info.behavior, Values::new());
+            launch.course = Some(manifest.id().into());
+            launch.opened = false;
+            self.launches.push(launch);
+            return Some(info);
+        }
         let attempt = self
             .attempts
             .entry(sco.id.clone())
@@ -263,36 +345,18 @@ impl State {
         values.extend(attempt.saved.clone());
         values.insert("cmi.core.entry".into(), attempt.entry.into());
 
-        let (sco_id, number, entry) = (sco.id.clone(), attempt.number, attempt.entry);
-        let asset = sco.asset;
+        let entry = attempt.entry;
         let info = LaunchInfo {
             launch: self.launches.len() + 1,
             title: sco.title.clone(),
             course_url: format!("{course_base}{}", sco.launch),
             data: values.clone(),
             behavior: settings.profile.behavior.clone(),
+            scorm2004: None,
         };
-        self.launches.push(Launch {
-            sco: sco_id,
-            attempt: number,
-            asset,
-            save: settings.profile.behavior.save,
-            keep_without_suspend: settings.profile.behavior.keep_without_suspend,
-            kept: values.clone(),
-            killed: false,
-            data: DataSnapshot {
-                values,
-                uncommitted: BTreeSet::new(),
-            },
-            next_seq: 1,
-            early: BTreeMap::new(),
-            last_heard: Instant::now(),
-            initialized: false,
-            finished: false,
-            saved: false,
-            closing: false,
-            closed: false,
-        });
+        let mut launch = Launch::new(sco, &info.behavior, values);
+        launch.attempt = attempt.number;
+        self.launches.push(launch);
         self.push(
             info.launch,
             Record::Launched {
@@ -333,6 +397,17 @@ impl State {
                 launch.closing = true;
                 return;
             }
+            MessageBody::Opened(opened) => return self.open_2004(number, *opened),
+            MessageBody::Navigate { request } => {
+                if let Some(course) = launch
+                    .course
+                    .as_ref()
+                    .and_then(|id| self.courses.get_mut(id))
+                {
+                    course.request = Some(request);
+                }
+                return;
+            }
             MessageBody::Call(call) => *call,
         };
         if launch.closed {
@@ -350,14 +425,16 @@ impl State {
         }
         if call.returned == "true" {
             match call.function.as_str() {
-                "LMSInitialize" => launch.initialized = true,
-                "LMSFinish" => launch.finished = true,
+                "LMSInitialize" | "Initialize" => launch.initialized = true,
+                "LMSFinish" | "Terminate" => launch.finished = true,
                 _ => {}
             }
+            let finishes = call.function == launch.finish();
+            let commits = matches!(call.function.as_str(), "LMSCommit" | "Commit");
             let saves = match launch.save {
                 Save::Always => true,
-                Save::Commit => matches!(call.function.as_str(), "LMSCommit" | "LMSFinish"),
-                Save::Terminate => call.function == "LMSFinish",
+                Save::Commit => commits || finishes,
+                Save::Terminate => finishes,
             };
             if saves {
                 launch.saved = true;
@@ -367,8 +444,63 @@ impl State {
                     attempt.saved = launch.kept.clone();
                 }
             }
+            if let Some(visit) = launch
+                .course
+                .as_ref()
+                .and_then(|id| self.courses.get_mut(id)?.open.as_mut())
+            {
+                visit.initialized = launch.initialized;
+                visit.terminated = launch.finished;
+                visit.values.clone_from(&launch.kept);
+            }
         }
         self.push(number, Record::Call(call));
+    }
+
+    /// The page has followed the sequencing and says what it came to.
+    fn open_2004(&mut self, number: usize, opened: Opened) {
+        let launch = &mut self.launches[number - 1];
+        let Some(course) = launch
+            .course
+            .as_ref()
+            .and_then(|id| self.courses.get_mut(id))
+        else {
+            return;
+        };
+        course.state = Some(opened.state);
+        course.request = None;
+        course.open = opened.delivery.as_ref().map(|delivery| Visit {
+            activity: delivery.activity.clone(),
+            values: delivery.values.clone(),
+            initialized: false,
+            terminated: false,
+        });
+        if let Some(delivery) = &opened.delivery {
+            launch.opened = true;
+            launch.sco.clone_from(&delivery.activity);
+            launch.attempt = delivery.attempt;
+            launch.asset = delivery.asset;
+            launch.kept.clone_from(&delivery.values);
+            launch.data.values.clone_from(&delivery.values);
+            for name in &delivery.unset {
+                launch.data.values.entry(name.clone()).or_default();
+            }
+        }
+        if let Some(navigation) = opened.navigation {
+            self.push(
+                number,
+                Record::Navigation {
+                    time: now(),
+                    request: navigation.request,
+                    opened: navigation.opened,
+                    notes: navigation.notes,
+                },
+            );
+        }
+        if let Some(delivery) = opened.delivery {
+            let entry = delivery.entry;
+            self.push(number, Record::Launched { time: now(), entry });
+        }
     }
 
     /// Ends a launch and works out what the next one will start with.
@@ -387,18 +519,29 @@ impl State {
 
         let launch = &mut self.launches[number - 1];
         launch.closed = true;
+        if !launch.opened {
+            return;
+        }
         let finished = launch.finished;
+        let finish = launch.finish();
         if !launch.initialized {
             if !launch.asset {
                 warnings.push(Warning::new(
                     "initialize-missing",
-                    "The course never called LMSInitialize successfully.",
+                    format!(
+                        "The course never called {} successfully.",
+                        if finish == "Terminate" {
+                            "Initialize"
+                        } else {
+                            "LMSInitialize"
+                        }
+                    ),
                 ));
             }
         } else if !finished {
             warnings.push(Warning::new(
                 "finish-missing",
-                "The course closed without calling LMSFinish.",
+                format!("The course closed without calling {finish}."),
             ));
             if !launch.data.uncommitted.is_empty() {
                 let names: Vec<_> = launch.data.uncommitted.iter().cloned().collect();

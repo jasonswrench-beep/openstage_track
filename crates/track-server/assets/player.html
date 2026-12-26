@@ -9,23 +9,46 @@
         height: 100%;
         margin: 0;
       }
-      iframe {
-        display: block;
-        width: 100%;
-        height: 100%;
-        border: 0;
-      }
-      [role="alert"] {
-        padding: 1rem;
+      body {
+        display: flex;
+        flex-direction: column;
         font: 1rem system-ui, sans-serif;
       }
+      iframe {
+        display: block;
+        flex: 1;
+        width: 100%;
+        min-height: 0;
+        border: 0;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0.5rem;
+        border-bottom: 1px solid GrayText;
+      }
+      button {
+        padding: 0.35rem 0.75rem;
+        font: inherit;
+      }
+      [role="alert"],
+      [role="status"] {
+        margin: 0;
+        padding: 0.75rem;
+      }
+      [role="status"].empty {
+        padding: 0;
+      }
       [hidden] {
-        display: none;
+        display: none !important;
       }
     </style>
   </head>
   <body>
     <p role="alert" hidden></p>
+    <nav aria-label="Course navigation" hidden></nav>
+    <p role="status" class="empty"></p>
     <iframe title="Course" allow="autoplay; fullscreen"></iframe>
     <script src="player.js"></script>
   </body>

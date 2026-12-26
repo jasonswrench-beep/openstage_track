@@ -23,12 +23,12 @@ class Learner {
    * Ends the open lesson with these values and follows the request. Returns the
    * lesson that opens next, or the message when none does.
    */
-  go(request: OpenRequest | string | null, values: Values | null = {}, terminated = true, startOver = false): string {
+  go(request: OpenRequest | string | null, values: Values = {}, terminated = true, startOver = false): string {
     const open = this.opening?.delivery;
     const run = new CourseRun({
       ...this.#visit,
       state: this.state,
-      previous: open ? { activity: open.activity.id, values: values && { ...open.values, ...values }, terminated } : null,
+      previous: open ? { activity: open.activity.id, values: { ...open.values, ...values }, initialized: true, terminated } : null,
       request: typeof request === "string" ? (parseRequest(request, "4th") ?? { type: "open", target: request }) : request,
       startOver,
     });

@@ -50,6 +50,37 @@ pub static SCORM_12: Vocabulary = Vocabulary {
     },
 };
 
+pub static SCORM_2004: Vocabulary = Vocabulary {
+    standard: "SCORM 2004",
+    functions: &[
+        ("initialize", Some("Initialize")),
+        ("terminate", Some("Terminate")),
+        ("getValue", Some("GetValue")),
+        ("setValue", Some("SetValue")),
+        ("commit", Some("Commit")),
+    ],
+    elements: &[
+        ("completion", Some("cmi.completion_status")),
+        ("success", Some("cmi.success_status")),
+        // From -1 to 1, as is the score to pass.
+        ("score", Some("cmi.score.scaled")),
+        ("masteryScore", Some("cmi.scaled_passing_score")),
+        ("progress", Some("cmi.progress_measure")),
+        ("completionThreshold", Some("cmi.completion_threshold")),
+        ("location", Some("cmi.location")),
+        ("suspendData", Some("cmi.suspend_data")),
+        ("entry", Some("cmi.entry")),
+        ("exit", Some("cmi.exit")),
+        ("learnerName", Some("cmi.learner_name")),
+        ("learnerId", Some("cmi.learner_id")),
+        ("sessionTime", Some("cmi.session_time")),
+        ("totalTime", Some("cmi.total_time")),
+        ("timeLimit", Some("cmi.max_time_allowed")),
+        ("timeLimitAction", Some("cmi.time_limit_action")),
+    ],
+    time_limit: |seconds| format!("PT{seconds}S"),
+};
+
 impl Vocabulary {
     /// The real name of an element. A name that is not a neutral word is taken
     /// as it is. An `Err` says why it can't apply to this standard.

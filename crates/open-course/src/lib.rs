@@ -10,11 +10,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 pub use library::{Added, Library, ProfileEntry, ScenarioEntry};
-use openstage_inspect::{LaunchItem, Limits, Report};
+use openstage_inspect::{Limits, Report, Standard};
 pub use scenarios::{Learner, RunStatus, StepStatus};
 use serde::Serialize;
 use tempfile::TempDir;
-use track_server::{DataSnapshot, LogEntry, Sco, Settings, TrackServer};
+use track_server::{DataSnapshot, LogEntry, Sco, Scorm2004, Settings, TrackServer};
 
 /// What the window shows after opening a package. All text comes from the
 /// package, so show it as text and never as HTML.
@@ -117,14 +117,14 @@ impl Track {
     }
 
     /// Returns the address that plays an item, given its place in
-    /// `report.items`. It continues the item's attempt unless `new_attempt`.
+    /// `report.items`. It continues the item's attempt unless `new_attempt`, which
+    /// in SCORM 2004 starts the whole course over.
     pub fn play(&self, item: usize, new_attempt: bool) -> io::Result<String> {
         let mut open = lock(&self.open);
         let package = open.as_mut().ok_or_else(nothing_open)?;
         package.runs.make_way()?;
         let player = package.player.as_ref().ok_or_else(nothing_open)?;
-        let item = package.report.items.get(item).ok_or_else(nothing_open)?;
-        let sco = sco_for(item);
+        let sco = sco_for(&package.report, item).ok_or_else(nothing_open)?;
         if new_attempt {
             player.server.launch_new_attempt(sco)
         } else {
@@ -215,8 +215,10 @@ fn next_source() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-fn sco_for(item: &LaunchItem) -> Sco {
-    Sco {
+/// The lesson at a place in `report.items`, ready to play.
+fn sco_for(report: &Report, at: usize) -> Option<Sco> {
+    let item = report.items.get(at)?;
+    let mut sco = Sco {
         id: item.identifier.clone(),
         title: item
             .title
@@ -228,7 +230,26 @@ fn sco_for(item: &LaunchItem) -> Sco {
         max_time_allowed: item.max_time_allowed.clone(),
         time_limit_action: item.time_limit_action.clone(),
         data_from_lms: item.data_from_lms.clone(),
+        scorm2004: None,
+    };
+    let edition = match report.standard {
+        Some(Standard::Scorm2004Second) => "2nd",
+        Some(Standard::Scorm2004Third) => "3rd",
+        Some(Standard::Scorm2004Fourth) => "4th",
+        _ => return Some(sco),
+    };
+    let found = report
+        .courses
+        .iter()
+        .find_map(|course| Some((course, course.root.find(at)?)));
+    if let Some((course, activity)) = found {
+        sco.id.clone_from(&activity.id);
+        sco.scorm2004 = Some(Scorm2004 {
+            edition: edition.into(),
+            course: serde_json::to_value(course).ok()?,
+        });
     }
+    Some(sco)
 }
 
 fn nothing_open() -> io::Error {

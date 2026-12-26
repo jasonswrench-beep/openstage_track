@@ -11,14 +11,14 @@ const DATA = {
 
 function bench(options: Omit<Partial<ModelOptions>, "behavior"> & { behavior?: Partial<Behavior> } = {}) {
   const log: CallRecord[] = [];
-  const saves: boolean[] = [];
+  let terminated = 0;
   const behavior = { ...STANDARD_BEHAVIOR, ...options.behavior };
   const model = new DataModel({ edition: "4th", ...options, values: { ...DATA, ...options.values }, behavior });
   const api = createScorm2004Api({
     model,
     behavior,
     onCall: (record) => log.push(record),
-    onSaved: (terminated) => saves.push(terminated),
+    onTerminated: () => (terminated += 1),
   });
   /** Sets a value and returns the error code. */
   const set = (name: string, value: unknown) => {
@@ -37,7 +37,7 @@ function bench(options: Omit<Partial<ModelOptions>, "behavior"> & { behavior?: P
   };
   /** The record of the latest SetValue, Terminate or other call that did something. */
   const last = () => log.filter((record) => !record.function.startsWith("GetLast")).at(-1)!;
-  return { api, log, saves, set, get, last };
+  return { api, log, set, get, last, terminated: () => terminated };
 }
 
 function running(options?: Parameters<typeof bench>[0]) {
@@ -205,10 +205,22 @@ test("a language code in front of a comment does not count towards its limit", (
   expect(last().changes["cmi.comments_from_learner.0.comment"]).toBe(`{lang=en}${"x".repeat(4000)}`);
 });
 
+test("a status that a threshold overrules is reported at the end, whatever the order of the calls", () => {
+  const values = { "cmi.scaled_passing_score": "0.7" };
+  for (const [score, codes] of [["0.8", []], ["0.6", ["status-overridden"]], [null, ["status-overridden"]]] as const) {
+    const { set, api, last } = running({ values });
+    set("cmi.success_status", "passed");
+    if (score) set("cmi.score.scaled", score);
+    expect(last().warnings).toEqual([]);
+    api.Terminate("");
+    expect(last().warnings.map(({ code }) => code)).toEqual(codes);
+  }
+});
+
 test("thresholds in the manifest decide the statuses", () => {
   const { set, get, last } = running({ values: { "cmi.completion_threshold": "0.8", "cmi.scaled_passing_score": "0.7" } });
   set("cmi.completion_status", "completed");
-  expect(last().warnings[0]?.code).toBe("status-overridden");
+  expect(last().notes[0]).toContain('to "unknown"');
   expect(get("cmi.completion_status")).toBe("unknown");
   set("cmi.progress_measure", "0.5");
   expect(get("cmi.completion_status")).toBe("incomplete");
@@ -274,13 +286,13 @@ test("forgetting to suspend is reported when the course ends", () => {
 });
 
 test("a profile changes what the LMS does", () => {
-  const { api, set, get, saves } = bench({
-    behavior: { callOrder: "lenient", unsupported: ["cmi.interactions"], save: "always", scoreDecidesStatus: false },
+  const { api, set, get, terminated } = bench({
+    behavior: { callOrder: "lenient", unsupported: ["cmi.interactions"], scoreDecidesStatus: false },
     values: { "cmi.scaled_passing_score": "0.7" },
   });
   expect(set("cmi.score.scaled", "0.9")).toBe("0");
   expect(get("cmi.success_status")).toBe("unknown");
   expect(set("cmi.interactions.0.id", "q")).toBe("402");
   api.Terminate("");
-  expect(saves).toEqual([false, true]);
+  expect(terminated()).toBe(1);
 });
