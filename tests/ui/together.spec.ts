@@ -192,3 +192,30 @@ test("the command-line runner writes the same report as the window", async ({ pa
     });
   }
 });
+
+test("the package tree shows the modules and blocks around the lessons", async ({ page, bridge }) => {
+  // What a treeitem says of itself, indented by how deep it is.
+  const outline = () =>
+    page.getByRole("treeitem").evaluateAll((items) =>
+      items.map((item) => {
+        let depth = -1;
+        for (let at: Element | null = item; at; at = at.parentElement!.closest('[role="treeitem"]')) depth++;
+        return "  ".repeat(depth) + item.querySelector(".tree-label")!.textContent;
+      }),
+    );
+  await open(page, bridge, "scorm12/good/multiple-scos.zip");
+  expect(await outline()).toEqual(["multiple-scos.zip", "  Module 1", "    Lesson 1", "    Lesson 2", "  Handout"]);
+  // A module only opens and closes. Its lessons play.
+  const module = page.getByRole("treeitem", { name: "Module 1", exact: true });
+  await module.click({ position: { x: 20, y: 8 } });
+  await expect(module).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#course iframe")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#announce")).toContainText("Playing Lesson 2.");
+
+  await open(page, bridge, "cmi5/good/blocks.zip");
+  expect(await outline()).toEqual(["blocks.zip", "  Part 1", "    Section 1", "      Lesson 1", "    Lesson 2", "  Lesson 3"]);
+});

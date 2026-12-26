@@ -43,6 +43,16 @@ export interface LaunchItem {
   identifier: string;
   organization: string;
   title: string | null;
+  /** SCORM: places in the report's `modules` of the ones around the lesson, outermost first. */
+  modules?: number[];
+  /** cmi5 and xAPI: the same, in the course's `blocks`. */
+  activity: { blocks: number[] } | null;
+}
+
+/** A part of the course that holds lessons. */
+export interface Group {
+  identifier: string;
+  title: string | null;
 }
 
 /** A statement that reached the record store of a cmi5 or xAPI course. */
@@ -59,7 +69,17 @@ export interface StatementEntry {
 
 export interface OpenedPackage {
   name: string;
-  report: { standard: string | null; findings: Finding[]; default_organization: string | null; items: LaunchItem[] };
+  report: {
+    standard: string | null;
+    findings: Finding[];
+    default_organization: string | null;
+    items: LaunchItem[];
+    /** SCORM only, and left out when there are none. */
+    organizations?: Group[];
+    modules?: Group[];
+    /** cmi5 and xAPI only. */
+    course: { blocks: Group[] } | null;
+  };
   /** Why nothing in the package can be played, if that is so. */
   cannotPlay: string | null;
 }

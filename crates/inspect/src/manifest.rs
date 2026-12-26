@@ -12,7 +12,7 @@ use encoding_rs::Encoding;
 use roxmltree::{Document, Node, NodeId, ParsingOptions};
 
 use crate::{
-    Code, LaunchItem, Limits, Report, Severity, Standard,
+    Code, Group, LaunchItem, Limits, Report, Severity, Standard,
     package::{CopyError, Lookup, Package},
     paths::{self, Target},
     scorm2004::{self, Kind, is_4th},
@@ -1157,13 +1157,21 @@ impl<'a> Checker<'a> {
         self.check_organizations(document);
         for organization in &organizations {
             self.check_title(*organization, "organization");
+            let group = self.group(*organization);
+            self.report.organizations.push(group);
         }
 
         let mut checked_resources = HashSet::new();
         let mut dead_leaves = Vec::new();
         let mut any_reference = false;
+        let mut modules = HashMap::new();
         for item in self.all(document, "item") {
             self.check_title(item, "item");
+            if self.child(item, "item").is_some() {
+                modules.insert(item.id(), self.report.modules.len());
+                let group = self.group(item);
+                self.report.modules.push(group);
+            }
             let Some(reference) = item.attribute("identifierref") else {
                 let is_leaf = self.child(item, "item").is_none();
                 if is_leaf && !has_similar_attribute(item, "identifierref") {
@@ -1193,7 +1201,13 @@ impl<'a> Checker<'a> {
                 continue;
             };
             let first_use = checked_resources.insert(resource.id());
-            if let Some(launch) = self.launch_item(item, resource, first_use) {
+            if let Some(mut launch) = self.launch_item(item, resource, first_use) {
+                launch.modules = item
+                    .ancestors()
+                    .skip(1)
+                    .filter_map(|around| modules.get(&around.id()).copied())
+                    .collect();
+                launch.modules.reverse();
                 self.launches.insert(item.id(), self.report.items.len());
                 self.report.items.push(launch);
             }
@@ -1391,8 +1405,16 @@ impl<'a> Checker<'a> {
             max_time_allowed: only_12("maxtimeallowed"),
             time_limit_action: adlcp("timelimitaction").or_else(|| adlcp("timeLimitAction")),
             data_from_lms: adlcp("datafromlms").or_else(|| adlcp("dataFromLMS")),
+            modules: Vec::new(),
             activity: None,
         })
+    }
+
+    fn group(&self, node: Node) -> Group {
+        Group {
+            identifier: node.attribute("identifier").unwrap_or_default().into(),
+            title: self.child(node, "title").map(text),
+        }
     }
 }
 
