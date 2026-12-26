@@ -1,0 +1,17 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/
+test-results/
+playwright-report/
+*.log
+.DS_Store
+Thumbs.db
+
+# Local AI-assistant files and credentials: never commit these
+.claude/
+CLAUDE.local.md
+.env
+.env.*
+*.pem
+*.key

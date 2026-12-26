@@ -1,0 +1,50 @@
+name: App window
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# The workflow only reads the repository. Actions are pinned to the commit their tag named on 2026-12-26.
+permissions:
+  contents: read
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: cargo fmt --check
+        working-directory: src-tauri
+      - name: Build the program
+        run: npm run tauri build -- --no-bundle -- --locked
+      - run: cargo clippy --release --locked --all-targets -- -D warnings
+        working-directory: src-tauri
+      - name: Open the program and check its window
+        run: npm run test:app -- src-tauri/target/release/openstage-track.exe
+      - name: Keep the program and pictures of its window
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: openstage-track-windows
+          path: |
+            src-tauri/target/release/openstage-track.exe
+            test-results/window/
