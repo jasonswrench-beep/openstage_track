@@ -1,10 +1,12 @@
 import { setUpCourse } from "./course.ts";
+import { nameKeysForMac, onMac, pressOf } from "./keys.ts";
 import { type KeyPress, setUpPaneKeys, setUpSplitters } from "./panes.ts";
 import { setUpScenarios } from "./scenarios.ts";
 import { setUpTheme } from "./theme.ts";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+if (onMac) nameKeysForMac(document);
 setUpTheme(byId<HTMLSelectElement>("theme"));
 
 const resetPanes = setUpSplitters(byId("workspace"));
@@ -35,7 +37,8 @@ const course = setUpCourse(byId, (press) => {
 });
 const goToBar = setUpScenarios(byId, course);
 document.addEventListener("keydown", (event) => {
-  if (event.altKey || event.metaKey || !isBarKey(event) || document.querySelector("dialog[open]")) return;
+  const press = pressOf(event);
+  if (!press || !isBarKey(press) || document.querySelector("dialog[open]")) return;
   event.preventDefault();
   goToBar();
 });

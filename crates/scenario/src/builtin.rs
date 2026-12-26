@@ -23,14 +23,25 @@ const PROFILES: &[&str] = &[
     include_str!("../profiles/core-only.json"),
 ];
 
+/// Every file in the repository's `profiles` folder. The build script lists them.
+const LIBRARY: &[&str] = include!(concat!(env!("OUT_DIR"), "/library.rs"));
+
 /// The scenarios that come with Track, in the order to list them.
 pub fn scenarios() -> Vec<Scenario> {
     let read = |text: &&str| read_scenario(text).expect("the tests read every built-in scenario");
     SCENARIOS.iter().map(read).collect()
 }
 
-/// The profiles that come with Track, in the order to list them.
+/// The profiles that come with Track, in the order to list them: its own, then the library's.
 pub fn profiles() -> Vec<Profile> {
+    let read = |text: &&str| read_profile(text).expect("the tests read every library profile");
+    let mut profiles = built_in_profiles();
+    profiles.extend(LIBRARY.iter().map(read));
+    profiles
+}
+
+/// Track's own profiles, without the library's.
+pub(crate) fn built_in_profiles() -> Vec<Profile> {
     let read = |text: &&str| read_profile(text).expect("the tests read every built-in profile");
     PROFILES.iter().map(read).collect()
 }
@@ -51,6 +62,6 @@ pub fn read_profile(text: &str) -> Result<Profile, String> {
 }
 
 /// Some Windows editors put an invisible mark at the start of a file.
-fn without_mark(text: &str) -> &str {
+pub(crate) fn without_mark(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }

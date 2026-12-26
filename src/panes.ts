@@ -1,3 +1,4 @@
+import { pressOf } from "./keys.ts";
 import { clamp, DEFAULT_LAYOUT, type Layout, LIMITS, parseLayout, resizeByKey, type Side } from "./layout.ts";
 
 const STORED = "track.layout";
@@ -57,7 +58,10 @@ export function setUpSplitters(workspace: HTMLElement): () => void {
   };
 }
 
-/** A key press in this page, or one that the player page passed on from the course. */
+/**
+ * A key press in this page, or one that the player page passed on from the course. `ctrlKey` also stands for Command on
+ * a Mac.
+ */
 export type KeyPress = Pick<KeyboardEvent, "key" | "shiftKey" | "ctrlKey">;
 
 /**
@@ -89,7 +93,8 @@ export function setUpPaneKeys(panes: HTMLElement[]): (press: KeyPress) => boolea
   };
 
   document.addEventListener("keydown", (event) => {
-    if (!event.altKey && !event.metaKey && act(event)) event.preventDefault();
+    const press = pressOf(event);
+    if (press && act(press)) event.preventDefault();
   });
   return act;
 }

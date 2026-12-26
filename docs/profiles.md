@@ -2,7 +2,8 @@
 
 Real systems differ in how strictly they follow the standards. A profile is a JSON file that makes Track behave like one
 kind of system. It holds only data, so anyone can write one. Choose **Add file** in the scenario bar to use it. The
-built-in ones are in [`crates/scenario/profiles`](../crates/scenario/profiles).
+built-in ones are in [`crates/scenario/profiles`](../crates/scenario/profiles), and
+more are in the [profile library](../profiles).
 
 ```json
 {
@@ -34,4 +35,7 @@ What you leave out follows the standard. A misspelled field is refused.
 Elements have the names that the course uses, with `n` for a number, as in `cmi.objectives.n.id`. SCORM 1.2 and SCORM 2004
 have different names, so list both if a profile is for both. A name that a standard doesn't have does nothing there.
 
-Please describe behavior rather than name a product, and base it on something you have seen the system do.
+## Share it
+
+The [profile library](../profiles/README.md) collects profiles from everyone, and says how to add yours. Please describe
+behavior rather than name a product, and base it on something you have seen the system do.

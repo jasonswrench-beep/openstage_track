@@ -1,0 +1,23 @@
+name: Profile library
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - profiles/**
+      - crates/scenario/**
+      - crates/track-server/src/profile.rs
+      - .github/workflows/profiles.yml
+
+permissions:
+  contents: read
+
+jobs:
+  profiles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Check every profile
+        working-directory: crates/scenario
+        run: cargo run --quiet --example check-profiles

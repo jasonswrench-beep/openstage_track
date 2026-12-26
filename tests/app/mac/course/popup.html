@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>A window of the course</title>
+  </head>
+  <body>
+    <p>This window closes itself.</p>
+    <script>
+      // As lessons in a window of their own do: find the LMS through the opener, ask something, and close.
+      const hasApi = typeof opener.findApi()?.LMSGetValue === "function";
+      const agreed = confirm("Close this window?");
+      opener.popupSays(hasApi, agreed);
+      close();
+    </script>
+  </body>
+</html>

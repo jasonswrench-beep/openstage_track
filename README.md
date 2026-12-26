@@ -3,8 +3,8 @@
 # OpenStage Track
 
 A free desktop app for course authors. It runs a course package the way a learning management system would, so you
-can see exactly what the package reports before it reaches a real one. Windows first, Apache 2.0, part of the OpenStage
-suite.
+can see exactly what the package reports before it reaches a real one. For Windows and Mac, Apache 2.0, part of the
+OpenStage suite.
 
 **Where this stands:** Track opens a SCORM 1.2 or SCORM 2004 package, lists its problems, plays its lessons, shows every call and
 value, and runs scenarios against different kinds of LMS. Reports and the other standards are still to come.
@@ -23,24 +23,34 @@ scenario bar, choose which kinds of LMS to act like, and choose **Run**. If it s
 course and choose **Done**. Track repeats your clicks for the other kinds of LMS and shows the results side by side.
 **Replay** repeats them again.
 
-You can write your own [scenarios](docs/scenarios.md) and [LMS profiles](docs/profiles.md).
+You can write your own [scenarios](docs/scenarios.md) and [LMS profiles](docs/profiles.md), and share profiles in the
+[profile library](profiles/README.md).
 
 ## Running it
 
 On Windows, install [Node.js](https://nodejs.org) 22.18 or later and [Rust](https://rustup.rs), then double-click
-`Run OpenStage Track.bat`.
+`Run OpenStage Track.bat`. On a Mac (macOS 13 or later), install the same two and Apple's command line tools
+(`xcode-select --install`), then run `npm install` and `npm run tauri dev`.
 
 | Command | What it does |
 | --- | --- |
 | `npm run tauri dev` | Opens the app from source |
 | `npm run tauri build -- --no-bundle` | Builds `src-tauri/target/release/openstage-track.exe` |
+| `npm run tauri build -- --bundles app` | On a Mac, builds `OpenStage Track.app` under `src-tauri/target/release/bundle` |
 | `openstage-track.exe course.zip` | Opens the built app with a package |
 | `npm test` | Checks sizes, log text and colour contrast |
 | `npm run test:ui` | Checks the page in a browser: keyboard, themes, accessibility, and every package in `test-packages` (needs Rust; first run `npx playwright install chromium`) |
 | `npm run test:app -- <path to the exe>` | Opens the built Windows app and checks its real window |
 | `npm run test:app:course -- <path to the exe>` | Plays a course in the built Windows app |
+| `tests/app/mac/check.sh <path to the app>` | Opens the built Mac app, plays courses in it and runs a scenario |
 
 To see the panes filled with invented content, run `npm run dev` and open <http://localhost:1432/?sample>.
+
+## The Mac test build
+
+GitHub builds one app for Apple and Intel Macs and keeps it with each run of the **Mac app** workflow, as
+`openstage-track-mac`. It is not signed by Apple yet. The first time, macOS refuses to open it: choose **Done**, then
+**Open Anyway** under System Settings > Privacy & Security.
 
 ## How it fits together
 
@@ -52,13 +62,14 @@ To see the panes filled with invented content, run `npm run dev` and open <http:
 | `packages/scorm12`, `packages/scorm2004` | The LMS side that a course talks to, for each standard |
 | `packages/stage` | The page that clicks in the course for a scenario |
 | `crates/open-course` | Joins those. Both the window and the browser tests run it |
-| `src-tauri` | The window, the file dialog, and the few commands the page may use |
+| `profiles` | LMS profiles that people contributed. Track includes every file in it |
+| `src-tauri` | The window, the file dialog, and the few commands the page may use. `src/mac.rs` adds what a Mac's web view lacks |
 | `src/course.ts` | Opens packages, plays lessons and fills the panes |
 
 Two rules for the course view:
 
 - **Keyboard.** While the focus is inside a course, the window sees no key presses. The player page passes on F6,
-  Shift+F6, F1 and Ctrl+1 to Ctrl+5, unless the course uses them itself.
+  Shift+F6, F1 and Ctrl+1 to Ctrl+5, unless the course uses them itself. On a Mac, Command works as Ctrl does.
 - **Safety.** A course is not trusted. It runs in a frame from another origin, so it can't reach Track's page, and Tauri
   refuses its commands. Never give that origin a capability. `may_navigate` in `src-tauri/src/main.rs` stops a course
   from replacing the window. Its text is only ever shown as text.

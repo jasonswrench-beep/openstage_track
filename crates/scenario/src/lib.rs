@@ -8,12 +8,15 @@
 
 mod builtin;
 mod check;
+mod elements;
+mod library;
 mod result;
 mod run;
 mod scenario;
 mod words;
 
 pub use builtin::{profiles, read_profile, read_scenario, scenarios};
+pub use library::{Problem, check_files, check_library};
 pub use result::{Item, LogWarning, Named, Outcome, RunResult, StepOutcome, StepResult};
 pub use run::{Host, Plan, Run, describe, run, run_profiles};
 pub use scenario::{

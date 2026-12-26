@@ -1,6 +1,9 @@
 // A release build on Windows opens no console window beside the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "macos")]
+mod mac;
+
 use openstage_open_course::{Added, Library, Opened, RunStatus, Track, Update};
 use openstage_scenario::RunResult;
 use tauri::webview::NewWindowResponse;
@@ -147,8 +150,8 @@ fn may_navigate(url: &Url) -> bool {
         "http" | "https" => match url.host_str() {
             Some("tauri.localhost") => true,
             Some("localhost") => tauri::is_dev(),
-            // WebView2 asks only about the window itself. Other systems also ask about the course's frame.
-            Some("127.0.0.1") => cfg!(not(windows)),
+            // WebView2 asks only about the window itself, and so does mac.rs. Linux also asks about the course's frame.
+            Some("127.0.0.1") => cfg!(target_os = "linux"),
             _ => false,
         },
         _ => false,
@@ -188,11 +191,19 @@ fn main() {
                     .remember_files_in(folder.join("scenario-files.json"));
             }
             let config = &app.config().app.windows[0];
-            WebviewWindowBuilder::from_config(app, config)?
-                .on_navigation(may_navigate)
+            let window = WebviewWindowBuilder::from_config(app, config)?
+                // On a Mac, this also hears about frames without being told so. mac.rs decides there.
+                .on_navigation(|url| cfg!(target_os = "macos") || may_navigate(url))
                 // Many courses open their lesson in a window of its own, which WebView2 refuses unless told otherwise.
-                .on_new_window(|_, _| NewWindowResponse::Allow)
-                .build()?;
+                .on_new_window(|_, _| NewWindowResponse::Allow);
+            // Windows saves a course's downloads by itself. A Mac does it only when told to, in the Downloads folder.
+            #[cfg(target_os = "macos")]
+            let window = window.on_download(|_, _| true);
+            let window = window.build()?;
+            #[cfg(target_os = "macos")]
+            window.with_webview(mac::set_up)?;
+            #[cfg(not(target_os = "macos"))]
+            let _ = window;
             Ok(())
         })
         .build(tauri::generate_context!())

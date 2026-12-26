@@ -7,14 +7,18 @@ export interface KeyMessage {
   type: "openstage-track:key";
   key: string;
   shiftKey: boolean;
+  /** Also true for Command on a Mac. */
   ctrlKey: boolean;
 }
+
+/** Ctrl, or Command on a Mac. Not both. */
+const hasCommand = (event: Pick<KeyboardEvent, "ctrlKey" | "metaKey">) => event.ctrlKey !== event.metaKey;
 
 export function isWindowShortcut(
   event: Pick<KeyboardEvent, "key" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey">,
 ): boolean {
-  if (event.altKey || event.metaKey) return false;
-  if (event.ctrlKey) return !event.shiftKey && /^[1-5]$/.test(event.key);
+  if (event.altKey) return false;
+  if (event.ctrlKey || event.metaKey) return hasCommand(event) && !event.shiftKey && /^[1-5]$/.test(event.key);
   return event.key === "F6" || (event.key === "F1" && !event.shiftKey);
 }
 
@@ -23,8 +27,8 @@ export function forwardShortcuts(page: Window): void {
   const pass = (event: KeyboardEvent) => {
     if (event.defaultPrevented || !isWindowShortcut(event)) return;
     event.preventDefault();
-    const { key, shiftKey, ctrlKey } = event;
-    const message: KeyMessage = { type: "openstage-track:key", key, shiftKey, ctrlKey };
+    const { key, shiftKey } = event;
+    const message: KeyMessage = { type: "openstage-track:key", key, shiftKey, ctrlKey: hasCommand(event) };
     // Holds nothing private, and the window checks the sender.
     page.parent.postMessage(message, "*");
   };
