@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use track_server::{LogEntry, Record};
 
 use crate::scenario::{CallTest, Condition, Number, ScreenTest, ValueTest};
-use crate::words::Vocabulary;
+use crate::words::{Function, Vocabulary};
 
 /// Part of the text that must be the same for two screens to count as alike.
 /// Clocks, animations and counters make an exact match too much to ask.
@@ -81,7 +81,7 @@ impl Condition {
             Self::Value(test) => facts.value(test),
             Self::Called(test) => facts.called(test, true),
             Self::NotCalled(test) => facts.called(test, false),
-            Self::NotWarned(codes) => Ok(facts.not_warned(codes)),
+            Self::NotWarned(codes) => facts.not_warned(codes),
             Self::NoErrors(wanted) => Ok(facts.no_errors(*wanted)),
             Self::Screen(test) => facts.screen(test),
             Self::Any(conditions) => Ok(facts.any(conditions)),
@@ -94,13 +94,14 @@ impl Condition {
 type Tested = Result<Verdict, String>;
 
 impl Facts<'_> {
-    fn get(&self, element: &str) -> &str {
-        self.values.get(element).map_or("", String::as_str)
+    fn get(&self, element: &str) -> String {
+        self.words.read(self.values, element)
     }
 
     fn value(&self, test: &ValueTest) -> Tested {
         let name = self.words.element(&test.element)?;
         let value = self.get(name);
+        let value = value.as_str();
         let list = |values: &[String]| values.iter().map(|v| quote(v)).collect::<Vec<_>>();
         let (holds, expected) = if let Some(wanted) = &test.is {
             (value == wanted, format!("is {}", quote(wanted)))
@@ -125,8 +126,7 @@ impl Facts<'_> {
             let holds = value.trim().parse().is_ok_and(|v: f64| v < limit);
             (holds, format!("is below {words}"))
         } else {
-            let last = self.last_visit()?.values.get(name);
-            let last = last.map_or("", String::as_str);
+            let last = self.words.read(&self.last_visit()?.values, name);
             if last.is_empty() {
                 return Err(format!("{name} was empty when the learner last left."));
             }
@@ -134,12 +134,16 @@ impl Facts<'_> {
             let expected = if wanted { "is still" } else { "is no longer" };
             (
                 (value == last) == wanted,
-                format!("{expected} {}", quote(last)),
+                format!("{expected} {}", quote(&last)),
             )
         };
         // The call that last set the value, so that the results can point to it.
         let setter = self.log.iter().rev().find_map(|entry| match &entry.record {
-            Record::Call(call) if call.changes.contains_key(name) => Some(entry.index),
+            Record::Call(call) => {
+                let mut changed = call.changes.keys();
+                let sets = changed.any(|changed| self.words.depends(name, changed));
+                sets.then_some(entry.index)
+            }
             _ => None,
         });
         let actual = if value.is_empty() {
@@ -161,7 +165,7 @@ impl Facts<'_> {
                     Err(_) if value.is_empty() => {
                         Err(format!("The LMS gives this lesson no {name}."))
                     }
-                    Err(_) => Err(format!("{name} is not a number: {}.", quote(value))),
+                    Err(_) => Err(format!("{name} is not a number: {}.", quote(&value))),
                 }
             }
         }
@@ -181,7 +185,14 @@ impl Facts<'_> {
         let found = self.log.iter().find(|entry| match &entry.record {
             Record::Call(call) => {
                 let argument = |at: usize| call.arguments.get(at).map(String::as_str);
-                call.function == function
+                let made = match function {
+                    Function::Named(name) => call.function == name,
+                    Function::Statement { element, .. } => {
+                        call.changes.get(element).is_some_and(|v| v == "true")
+                    }
+                    Function::Request => true,
+                };
+                made
                     // A call that the LMS refused is an attempt, not a success.
                     && call.error_code == "0"
                     && element.is_none_or(|element| argument(0) == Some(element))
@@ -190,11 +201,14 @@ impl Facts<'_> {
             _ => false,
         });
         let arguments: Vec<_> = element.into_iter().chain(test.value.as_deref()).collect();
-        let call = if arguments.is_empty() {
-            function.to_string()
-        } else {
-            format!("{function} with {}", arguments.join(" and "))
+        let mut call = match function {
+            Function::Named(name) => name.to_string(),
+            Function::Statement { verb, .. } => format!("the record store with \"{verb}\""),
+            Function::Request => "the record store".into(),
         };
+        if !arguments.is_empty() {
+            call = format!("{call} with {}", arguments.join(" and "));
+        }
         let expected = if wanted {
             format!("the course calls {call}")
         } else {
@@ -209,17 +223,22 @@ impl Facts<'_> {
         Ok(Verdict::new(found.is_some() == wanted, expected, actual).at(index))
     }
 
-    fn not_warned(&self, codes: &[String]) -> Verdict {
+    fn not_warned(&self, codes: &[String]) -> Tested {
+        let known = codes.iter().filter_map(|code| self.words.warning(code));
+        let codes: Vec<&str> = known.collect();
+        if codes.is_empty() {
+            return Err(format!("{} has no such warning.", self.words.standard));
+        }
         let found = self.log.iter().find_map(|entry| {
             let warnings = warnings_of(entry).iter();
-            let mut wanted = warnings.filter(|warning| codes.contains(&warning.code));
+            let mut wanted = warnings.filter(|warning| codes.contains(&warning.code.as_str()));
             wanted.next().map(|warning| (entry.index, &warning.message))
         });
         let expected = format!("no {} warning", codes.join(" or "));
-        match found {
+        Ok(match found {
             Some((index, message)) => Verdict::new(false, expected, message).at(Some(index)),
             None => Verdict::new(true, expected, "none"),
-        }
+        })
     }
 
     fn no_errors(&self, wanted: bool) -> Verdict {

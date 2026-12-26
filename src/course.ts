@@ -6,6 +6,7 @@ import { el } from "./dom.ts";
 import { showFindings } from "./findings.ts";
 import { commandKey, pressOf } from "./keys.ts";
 import type { KeyPress } from "./panes.ts";
+import { setUpStatements } from "./statements.ts";
 import { showTree } from "./tree.ts";
 import type { CourseUpdate, LaunchItem, OpenedPackage, TreeNode } from "./types.ts";
 
@@ -33,7 +34,7 @@ export function treeOf({ name, report }: OpenedPackage): TreeNode {
 /** What the scenario bar needs from the package and course panes. */
 export interface CourseView {
   /** Calls back with the lessons that can be played whenever a package opens. */
-  onOpen(listener: (lessons: string[]) => void): void;
+  onOpen(listener: (lessons: string[], scorm: boolean) => void): void;
   /** Calls back when a lesson is played by hand. */
   onPlay(listener: (item: number) => void): void;
   /** Calls back whenever the program has news about the course or a scenario. */
@@ -56,6 +57,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   const complain = (text: string) => (byId("notice").textContent = text);
 
   const saved = (text: string) => (byId("saved").textContent = text);
+  const statements = setUpStatements(byId, say, complain);
 
   // What the course, data and log panes show while they are empty.
   const blank = new Map([course, byId("data"), byId("log")].map((body) => [body, [...body.childNodes]]));
@@ -66,7 +68,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
   let frame: HTMLIFrameElement | null = null;
   let ending: ReturnType<typeof setTimeout> | undefined;
 
-  const listeners = { open: (_: string[]) => {}, play: (_: number) => {}, change: () => {} };
+  const listeners = { open: (_: string[], _scorm: boolean) => {}, play: (_: number) => {}, change: () => {} };
 
   /** The log on show, and how much of it is. */
   let source = 0;
@@ -107,6 +109,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
           nextLine = log.at(-1)!.index + 1;
         }
         if (Object.keys(data.values).length > 0) showData(byId("data"), data.values);
+        await statements.update();
       }
     } catch (error) {
       complain(`The call log could not be updated: ${error}`);
@@ -158,7 +161,9 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     startLog();
     items = opened.report.items;
     showFrame(null);
-    listeners.open(opened.cannotPlay === null ? items.map(titleOf) : []);
+    const usesStatements = opened.report.standard === "cmi5" || opened.report.standard === "xapi";
+    listeners.open(opened.cannotPlay === null ? items.map(titleOf) : [], !usesStatements);
+    statements.reset(usesStatements);
 
     if (opened.cannotPlay === null) {
       showTree(tree, [treeOf(opened)], (node) => {

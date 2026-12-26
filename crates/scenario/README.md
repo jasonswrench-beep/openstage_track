@@ -22,4 +22,5 @@ that package, run `npm run build` there and commit the result.
 
 ## Another standard
 
-Add a `Vocabulary` in `src/words.rs` that maps the neutral names to the standard's own, and pass it in `Plan::words`.
+Add a `Vocabulary` in `src/words.rs` that maps the neutral names to the standard's own, and return it from
+`Lesson::words`.

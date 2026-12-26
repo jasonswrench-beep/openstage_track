@@ -6,12 +6,12 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use openstage_scenario::{
-    Host, Named, Plan, RunResult, SCORM_12, SCORM_2004, Scenario, SessionStep, Step, run_profiles,
+    Host, Lesson, Named, Plan, RunResult, Scenario, SessionStep, Step, run_profiles,
 };
 use serde::Serialize;
 use track_server::{Profile, TrackServer};
 
-use crate::{Listener, Track, lock, next_source, nothing_open, sco_for};
+use crate::{Listener, Track, lock, next_source, nothing_open};
 
 /// Where the latest scenario run is.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -183,11 +183,18 @@ impl Track {
         package.runs.make_way().map_err(|error| error.to_string())?;
         let player = package.player.as_ref();
         let player = player.ok_or_else(|| nothing_open().to_string())?;
-        let sco = sco_for(&package.report, item).ok_or_else(|| nothing_open().to_string())?;
-        if sco.asset {
+        let lesson = player.lesson(&package.report, item);
+        let lesson = lesson.ok_or_else(|| nothing_open().to_string())?;
+        if matches!(&lesson, Lesson::Sco(sco) if sco.asset) {
             return Err(
                 "this page never talks to an LMS, so a scenario has nothing to check".into(),
             );
+        }
+        if !lesson.has_profiles() && profiles.iter().any(|profile| profile.id != "standard") {
+            return Err(format!(
+                "LMS profiles are about SCORM calls, so in {} only \"standard\" can be chosen",
+                lesson.words().standard
+            ));
         }
         let scenario = if replay {
             let recordings = lock(&package.runs.recordings);
@@ -196,6 +203,9 @@ impl Track {
         } else {
             self.scenario(scenario)?
         };
+        if let Some(reason) = lesson.refuses(&scenario.course) {
+            return Err(reason);
+        }
 
         let named = |id: &str, name: &str| Named {
             id: id.into(),
@@ -223,19 +233,13 @@ impl Track {
         });
         package.runs.latest = Some(Arc::clone(&progress));
         let folder = Arc::clone(&player.folder);
-        let words = if sco.scorm2004.is_some() {
-            &SCORM_2004
-        } else {
-            &SCORM_12
-        };
         let thread = std::thread::Builder::new()
             .name("scenario".into())
             .spawn(move || {
                 let recorded = run_profiles(
                     &Plan {
                         root: folder.path(),
-                        sco: &sco,
-                        words,
+                        lesson: &lesson,
                         scenario: &scenario,
                         profile: &profiles[0],
                     },

@@ -6,11 +6,16 @@ A free desktop app for course authors. It runs a course package the way a learni
 can see exactly what the package reports before it reaches a real one. For Windows and Mac, Apache 2.0, part of the
 OpenStage suite.
 
-**Where this stands:** Track opens a SCORM 1.2 or SCORM 2004 package, lists its problems, plays its lessons, shows every
-call and value, runs scenarios against different kinds of LMS, and saves a test report. cmi5 and xAPI are still to come.
+**Where this stands:** Track opens a SCORM 1.2, SCORM 2004, cmi5 or xAPI package, lists its problems, plays its lessons,
+shows every call, value and statement, runs scenarios against different kinds of LMS, and saves a test report.
 
 Choose **Open package**, then a lesson. Choosing the lesson again continues the same attempt, as a second visit would in
-an LMS. **Start over** begins a new attempt.
+an LMS. **Start over** begins a new attempt; in a cmi5 or xAPI course, that
+starts the whole course over.
+
+For cmi5 and xAPI courses, **Statements** beside the call log lists every statement the course sent, says what is wrong
+with it, and filters by verb, actor and time. **Export JSON** saves the ones shown that the store accepted. Statements
+stay on this computer, and are gone when the package closes unless you export them.
 
 A SCORM 2004 course can decide the order of its lessons. Track follows its rules, shows buttons such as **Continue** above
 the lesson, and logs each move. If the rules don't let a lesson open, Track says why. **Start over** begins the whole
@@ -63,7 +68,7 @@ GitHub builds one app for Apple and Intel Macs and keeps it with each run of the
 | Part | What it does |
 | --- | --- |
 | `crates/inspect` | Checks a package and unpacks it safely |
-| `crates/track-server` | Serves the course on this computer only and records its calls |
+| `crates/track-server` | Serves the course on this computer only and records its calls, and holds the record store for cmi5 and xAPI |
 | `crates/scenario` | Plays scenarios, checks what the course reported, and holds the LMS profiles |
 | `packages/scorm12`, `packages/scorm2004` | The LMS side that a course talks to, for each standard |
 | `packages/stage` | The page that clicks in the course for a scenario |
@@ -72,6 +77,7 @@ GitHub builds one app for Apple and Intel Macs and keeps it with each run of the
 | `profiles` | LMS profiles that people contributed. Track includes every file in it |
 | `src-tauri` | The window, the file dialog, and the few commands the page may use. `src/mac.rs` adds what a Mac's web view lacks |
 | `src/course.ts` | Opens packages, plays lessons and fills the panes |
+| `src/statements.ts` | Lists, filters and exports statements |
 
 Two rules for the course view:
 

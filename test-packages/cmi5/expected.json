@@ -1,0 +1,337 @@
+{
+  "standard": "cmi5",
+  "sessions": {
+    "clean": ["POST fetch", "GET activities/state", "GET agents/profile", "PUT statements", "PUT statements", "PUT statements", "PUT statements"],
+    "one-result": ["POST fetch", "GET activities/state", "GET agents/profile", "PUT statements", "PUT statements", "PUT statements"],
+    "no-result": ["POST fetch", "GET activities/state", "GET agents/profile", "PUT statements", "PUT statements"],
+    "state": ["POST fetch", "GET activities/state", "GET agents/profile", "PUT statements", "GET activities/state", "PUT activities/state", "GET activities/state", "PUT statements", "PUT statements", "PUT statements", "PUT statements"],
+    "nothing": [],
+    "token-twice": ["POST fetch", "POST fetch", "GET activities/state", "GET agents/profile", "PUT statements", "PUT statements", "PUT statements", "PUT statements"],
+    "clean-then-read": ["POST fetch", "GET activities/state", "GET agents/profile", "PUT statements", "PUT statements", "PUT statements", "PUT statements", "GET activities/state"],
+    "no-launch-data": ["POST fetch", "GET agents/profile", "PUT statements", "PUT statements"],
+    "no-preferences": ["POST fetch", "GET activities/state", "PUT statements", "PUT statements", "PUT statements", "PUT statements"],
+    "no-initialized": ["POST fetch", "GET activities/state", "GET agents/profile", "PUT statements", "PUT statements", "PUT statements"]
+  },
+  "packages": [
+    {
+      "package": "good/single-au.zip",
+      "about": "One lesson with an objective, a mastery score and launch parameters",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "good/blocks.zip",
+      "about": "Blocks inside each other, three lessons with different rules, and a launch address with parameters of its own",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "lesson-1.html?lang=en#start", "session": "one-result" },
+        { "item": "https://example.com/course/lesson-2", "launch": "lesson-2.html", "session": "one-result" },
+        { "item": "https://example.com/course/lesson-3", "launch": "lesson-3.html", "session": "no-result" }
+      ]
+    },
+    {
+      "package": "good/own-window.zip",
+      "about": "A lesson that asks for a window of its own",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "good/extra-statements-and-state.zip",
+      "about": "Saves a bookmark, and sends a statement with a verb that is not one of those cmi5 defines",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "state" }
+      ]
+    },
+    {
+      "package": "good/with-scorm-manifest.zip",
+      "about": "Also has a SCORM manifest, which must be passed over",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "broken/manifest-malformed.zip",
+      "about": "The course structure is not well-formed XML",
+      "inspection": [{ "code": "manifest-malformed", "file": "cmi5.xml", "line": null, "subject": null }],
+      "runtime": null
+    },
+    {
+      "package": "broken/manifest-in-folder.zip",
+      "about": "cmi5.xml is in a folder",
+      "inspection": [{ "code": "manifest-not-at-root", "file": "course/cmi5.xml", "line": null, "subject": null }],
+      "runtime": null
+    },
+    {
+      "package": "broken/manifest-wrong-case.zip",
+      "about": "The course structure is called CMI5.xml",
+      "inspection": [{ "code": "file-case-mismatch", "file": null, "line": null, "subject": null }],
+      "runtime": null
+    },
+    {
+      "package": "broken/manifest-wrong-namespace.zip",
+      "about": "The namespace is not the one for cmi5",
+      "inspection": [{ "code": "manifest-invalid", "file": "cmi5.xml", "line": 2, "subject": "xmlns" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/manifest-no-description.zip",
+      "about": "A lesson has no description, which cmi5 requires",
+      "inspection": [{ "code": "manifest-invalid", "file": "cmi5.xml", "line": 13, "subject": "https://example.com/course/lesson-1" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/manifest-wrong-order.zip",
+      "about": "The url comes after launchParameters",
+      "inspection": [{ "code": "manifest-invalid", "file": "cmi5.xml", "line": 18, "subject": "url" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/manifest-move-on-unknown.zip",
+      "about": "moveOn is not one of the words that cmi5 allows",
+      "inspection": [{ "code": "manifest-invalid", "file": "cmi5.xml", "line": 13, "subject": "https://example.com/course/lesson-1" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/manifest-mastery-score-percent.zip",
+      "about": "masteryScore is 80 instead of 0.8",
+      "inspection": [{ "code": "manifest-invalid", "file": "cmi5.xml", "line": 13, "subject": "https://example.com/course/lesson-1" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/id-not-an-address.zip",
+      "about": "The id of a lesson is not a full address",
+      "inspection": [{ "code": "identifier-invalid", "file": "cmi5.xml", "line": 13, "subject": "lesson-1" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/id-duplicate.zip",
+      "about": "A lesson has the same id as the course",
+      "inspection": [{ "code": "identifier-duplicate", "file": "cmi5.xml", "line": 13, "subject": "https://example.com/course" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/objective-unresolved.zip",
+      "about": "A lesson points to an objective that the course does not list",
+      "inspection": [{ "code": "reference-unresolved", "file": "cmi5.xml", "line": 16, "subject": "https://example.com/course/objective-9" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/launch-empty.zip",
+      "about": "The url of a lesson is empty",
+      "inspection": [{ "code": "launch-missing", "file": "cmi5.xml", "line": 17, "subject": "https://example.com/course/lesson-1" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/launch-outside-package.zip",
+      "about": "The url leads out of the package",
+      "inspection": [{ "code": "reference-outside-package", "file": "cmi5.xml", "line": 17, "subject": "../index.html" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/launch-parameter-conflict.zip",
+      "about": "The url already has a parameter that the LMS adds",
+      "inspection": [{ "code": "launch-parameter-conflict", "file": "cmi5.xml", "line": 17, "subject": "registration" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/launch-file-missing.zip",
+      "about": "The launch file is not in the package",
+      "inspection": [{ "code": "file-missing", "file": "cmi5.xml", "line": 17, "subject": "index.html" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/launch-file-wrong-case.zip",
+      "about": "The launch file is called Index.html",
+      "inspection": [{ "code": "file-case-mismatch", "file": "cmi5.xml", "line": 17, "subject": "index.html" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/launch-file-empty.zip",
+      "about": "The launch file is empty",
+      "inspection": [{ "code": "launch-not-loadable", "file": "cmi5.xml", "line": 17, "subject": "index.html" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/runtime-token-never-fetched.zip",
+      "about": "Never asks for its authorization token",
+      "inspection": [],
+      "runtime": [{ "code": "token-not-fetched" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "nothing" }
+      ]
+    },
+    {
+      "package": "broken/runtime-token-fetched-twice.zip",
+      "about": "Asks for its token twice",
+      "inspection": [],
+      "runtime": [{ "code": "token-fetched-twice" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "token-twice" }
+      ]
+    },
+    {
+      "package": "broken/runtime-token-without-basic.zip",
+      "about": "Sends one request without the word Basic before the token",
+      "inspection": [],
+      "runtime": [{ "code": "authorization-wrong" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "clean-then-read" }
+      ]
+    },
+    {
+      "package": "broken/runtime-no-version-header.zip",
+      "about": "Sends one request without the xAPI version",
+      "inspection": [],
+      "runtime": [{ "code": "version-header-missing" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "clean-then-read" }
+      ]
+    },
+    {
+      "package": "broken/runtime-launch-data-not-read.zip",
+      "about": "Never reads LMS.LaunchData, so its two statements lack what the LMS put there",
+      "inspection": [],
+      "runtime": [{ "code": "context-template-missing" }, { "code": "context-template-missing" }, { "code": "launch-data-not-read" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "no-launch-data" }
+      ]
+    },
+    {
+      "package": "broken/runtime-preferences-not-read.zip",
+      "about": "Never reads the learner's preferences",
+      "inspection": [],
+      "runtime": [{ "code": "preferences-not-read" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "no-preferences" }
+      ]
+    },
+    {
+      "package": "broken/runtime-no-initialized.zip",
+      "about": "Never sends initialized, so its three statements are refused",
+      "inspection": [],
+      "runtime": [{ "code": "initialized-not-first" }, { "code": "initialized-not-first" }, { "code": "initialized-not-first" }, { "code": "initialized-missing" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "no-initialized" }
+      ]
+    },
+    {
+      "package": "broken/runtime-no-terminated.zip",
+      "about": "Never sends terminated",
+      "inspection": [],
+      "runtime": [{ "code": "terminated-missing" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "one-result" }
+      ]
+    },
+    {
+      "package": "broken/runtime-after-terminated.zip",
+      "about": "Sends completed after terminated",
+      "inspection": [],
+      "runtime": [{ "code": "statement-after-terminated" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "broken/runtime-passed-and-failed.zip",
+      "about": "Sends failed and then passed in one session",
+      "inspection": [],
+      "runtime": [{ "code": "passed-and-failed" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "broken/runtime-completed-twice.zip",
+      "about": "Sends completed twice",
+      "inspection": [],
+      "runtime": [{ "code": "verb-repeated" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "broken/runtime-passed-below-mastery.zip",
+      "about": "Sends passed with a score below the mastery score",
+      "inspection": [],
+      "runtime": [{ "code": "score-against-mastery" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "one-result" }
+      ]
+    },
+    {
+      "package": "broken/runtime-mastery-score-not-repeated.zip",
+      "about": "Sends passed without the mastery score in its context",
+      "inspection": [],
+      "runtime": [{ "code": "mastery-score-missing" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "one-result" }
+      ]
+    },
+    {
+      "package": "broken/runtime-no-duration.zip",
+      "about": "Sends completed without a duration",
+      "inspection": [],
+      "runtime": [{ "code": "duration-missing" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "one-result" }
+      ]
+    },
+    {
+      "package": "broken/runtime-no-category.zip",
+      "about": "Sends completed without the category that makes it count",
+      "inspection": [],
+      "runtime": [{ "code": "category-missing" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "one-result" }
+      ]
+    },
+    {
+      "package": "broken/runtime-no-context-template.zip",
+      "about": "Sends completed without the context from LMS.LaunchData",
+      "inspection": [],
+      "runtime": [{ "code": "context-template-missing" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "one-result" }
+      ]
+    },
+    {
+      "package": "broken/runtime-publisher-id-as-object.zip",
+      "about": "Uses the lesson's id from cmi5.xml instead of the activityId from the launch address",
+      "inspection": [],
+      "runtime": [{ "code": "object-wrong" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "one-result" }
+      ]
+    },
+    {
+      "package": "broken/runtime-timestamp-not-utc.zip",
+      "about": "Sends completed with a time that is not in UTC",
+      "inspection": [],
+      "runtime": [{ "code": "timestamp-not-utc" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "one-result" }
+      ]
+    },
+    {
+      "package": "broken/runtime-statement-invalid.zip",
+      "about": "Sends completed with a duration that is not in the ISO 8601 form",
+      "inspection": [],
+      "runtime": [{ "code": "statement-invalid" }],
+      "launches": [
+        { "item": "https://example.com/course/lesson-1", "launch": "index.html", "session": "one-result" }
+      ]
+    }
+  ]
+}

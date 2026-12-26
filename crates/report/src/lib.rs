@@ -365,6 +365,11 @@ fn outcome_of(findings: &[Finding]) -> Outcome {
 fn attempts(log: &[LogEntry], lessons: &[Lesson]) -> Vec<Attempt> {
     let mut attempts: Vec<Attempt> = Vec::new();
     for entry in log {
+        // A move between SCORM 2004 lessons belongs to the course. What the
+        // lesson that it opens then does has lines of its own.
+        if let Record::Navigation { .. } = entry.record {
+            continue;
+        }
         let known = attempts.iter().position(|known| {
             known.lesson.identifier == entry.sco && known.number == entry.attempt
         });
@@ -393,6 +398,7 @@ fn attempts(log: &[LogEntry], lessons: &[Lesson]) -> Vec<Attempt> {
 impl Attempt {
     fn add(&mut self, entry: &LogEntry) {
         match &entry.record {
+            Record::Navigation { .. } => {}
             Record::Launched { .. } => {
                 self.visits += 1;
                 self.open = true;
@@ -408,7 +414,10 @@ impl Attempt {
                         self.results.insert(element.clone(), value.clone());
                     }
                 }
-                if call.error_code != "0" {
+                // SCORM 2004 has no other way to say that nothing is saved yet, so
+                // well-made courses cause this error at every first visit.
+                let harmless = call.function == "GetValue" && call.error_code == "403";
+                if call.error_code != "0" && !harmless {
                     let mut message =
                         format!("{} returned error {}", call.function, call.error_code);
                     if call.diagnostic.is_empty() {

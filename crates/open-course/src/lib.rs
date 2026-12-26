@@ -13,10 +13,15 @@ use jiff::Zoned;
 pub use library::{Added, Library, ProfileEntry, ScenarioEntry};
 use openstage_inspect::{Limits, Report, Standard};
 use openstage_report::{Format, Results};
+use openstage_scenario::Lesson;
 pub use scenarios::{Learner, RunStatus, StepStatus};
 use serde::Serialize;
 use tempfile::TempDir;
-use track_server::{DataSnapshot, LogEntry, Sco, Scorm2004, Settings, TrackServer};
+pub use track_server::StatementEntry;
+use track_server::{
+    Activity, Block, Course, DataSnapshot, Kind, LogEntry, MoveOn, Sco, Scorm2004, Settings,
+    TrackServer,
+};
 
 /// What the window shows after opening a package. All text comes from the
 /// package, so show it as text and never as HTML.
@@ -40,6 +45,14 @@ pub struct Update {
     pub data: DataSnapshot,
 }
 
+/// New statements in the record store.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Statements {
+    /// As in [`Update`].
+    pub source: u64,
+    pub entries: Vec<StatementEntry>,
+}
+
 struct OpenPackage {
     name: String,
     report: Report,
@@ -55,6 +68,8 @@ struct Player {
     // Fields drop in this order, so the server stops before its folder goes.
     server: TrackServer,
     source: u64,
+    /// Present for cmi5 and xAPI, which the server launches in another way.
+    course: Option<Arc<Course>>,
     // Shared, because a scenario that is stopping still uses it for a moment.
     folder: Arc<TempDir>,
 }
@@ -95,7 +110,7 @@ impl Track {
             let reason = "Track found no lesson to open in this package.";
             (None, Some(reason.to_string()))
         } else {
-            match Player::start(&package) {
+            match Player::start(&package, &report) {
                 Ok(player) => {
                     let listener = Arc::clone(&on_update);
                     player.server.on_update(move || listener());
@@ -124,17 +139,19 @@ impl Track {
 
     /// Returns the address that plays an item, given its place in
     /// `report.items`. It continues the item's attempt unless `new_attempt`, which
-    /// in SCORM 2004 starts the whole course over.
+    /// in SCORM 2004, cmi5 and xAPI starts the whole course over.
     pub fn play(&self, item: usize, new_attempt: bool) -> io::Result<String> {
         let mut open = lock(&self.open);
         let package = open.as_mut().ok_or_else(nothing_open)?;
         package.runs.make_way()?;
         let player = package.player.as_ref().ok_or_else(nothing_open)?;
-        let sco = sco_for(&package.report, item).ok_or_else(nothing_open)?;
-        if new_attempt {
-            player.server.launch_new_attempt(sco)
-        } else {
-            player.server.launch(sco)
+        match player.lesson(&package.report, item) {
+            Some(Lesson::Activity { course, at }) => {
+                player.server.launch_activity(&course, at, new_attempt)
+            }
+            Some(Lesson::Sco(sco)) if new_attempt => player.server.launch_new_attempt(*sco),
+            Some(Lesson::Sco(sco)) => player.server.launch(*sco),
+            None => Err(nothing_open()),
         }
     }
 
@@ -143,27 +160,13 @@ impl Track {
     /// `source` is the log that the caller has seen up to `first`.
     pub fn update(&self, source: u64, first: usize) -> Update {
         let open = lock(&self.open);
-        let Some(package) = open.as_ref() else {
-            return Update::default();
-        };
-        let by_hand = || {
-            let player = package.player.as_ref()?;
-            Some((player.source, Shown::ByHand(&player.server)))
-        };
-        let run = package.runs.shown();
-        let shown = run
-            .map(|(source, server)| (source, Shown::Run(server)))
-            .or_else(by_hand);
-        shown.map_or_else(Update::default, |(now, shown)| {
-            let server = match &shown {
-                Shown::ByHand(server) => server,
-                Shown::Run(server) => server.as_ref(),
-            };
-            Update {
-                source: now,
-                log: server.log_from(if now == source { first } else { 0 }),
-                data: server.data(),
-            }
+        let shown = open.as_ref().and_then(OpenPackage::shown);
+        shown.map_or_else(Update::default, |(now, shown)| Update {
+            source: now,
+            log: shown
+                .server()
+                .log_from(if now == source { first } else { 0 }),
+            data: shown.server().data(),
         })
     }
 
@@ -172,6 +175,45 @@ impl Track {
         let open = lock(&self.open);
         let player = open.as_ref().and_then(|package| package.player.as_ref());
         player.map_or_else(Vec::new, |player| player.server.log())
+    }
+
+    /// Statements that a cmi5 or xAPI course sent and those that Track wrote as
+    /// the LMS, from the one whose `index` is `first` on. Refused ones are here
+    /// too, with their problems. They come from the same place as the log in
+    /// [`update`](Self::update), and `source` works in the same way.
+    pub fn statements(&self, source: u64, first: usize) -> Statements {
+        let open = lock(&self.open);
+        let shown = open.as_ref().and_then(OpenPackage::shown);
+        shown.map_or_else(Statements::default, |(now, shown)| Statements {
+            source: now,
+            entries: (shown.server()).statements_from(if now == source { first } else { 0 }),
+        })
+    }
+
+    /// Saves the statements with these `index`es to a file, as the JSON list
+    /// that other record stores import. Returns how many there were: refused
+    /// ones are left out, because no store would hold them. `source` is the one
+    /// that the indexes belong to.
+    pub fn export_statements(
+        &self,
+        source: u64,
+        indexes: &[usize],
+        file: &Path,
+    ) -> io::Result<usize> {
+        let shown = self.statements(source, 0);
+        if shown.source != source {
+            return Err(io::Error::other("the course has changed since"));
+        }
+        let statements: Vec<_> = shown
+            .entries
+            .iter()
+            .filter(|entry| entry.accepted && indexes.contains(&entry.index))
+            .map(|entry| &entry.statement)
+            .collect();
+        let mut json = serde_json::to_vec_pretty(&statements)?;
+        json.push(b'\n');
+        fs::write(file, json)?;
+        Ok(statements.len())
     }
 
     /// Ends the launch if the course view went away without reporting it.
@@ -183,8 +225,7 @@ impl Track {
     }
 
     /// The report on the open package: its checks, and what happened when it was
-    /// played and its
-    /// scenarios were run. `track_version` is the version of the program that asks.
+    /// played and its scenarios were run. `track_version` is the version of the program that asks.
     pub fn report(&self, track_version: &str) -> io::Result<openstage_report::Report> {
         // Before the lock, because both take it too.
         let (log, scenarios) = (self.by_hand_log(), self.results());
@@ -227,7 +268,7 @@ impl Track {
 }
 
 impl Player {
-    fn start(package: &Path) -> Result<Self, String> {
+    fn start(package: &Path, report: &Report) -> Result<Self, String> {
         let folder = tempfile::Builder::new()
             .prefix("openstage-track-")
             .tempdir()
@@ -239,7 +280,19 @@ impl Player {
         Ok(Self {
             server,
             source: next_source(),
+            course: course(report).map(Arc::new),
             folder: Arc::new(folder),
+        })
+    }
+
+    /// The lesson at a place in `report.items`, ready to play.
+    fn lesson(&self, report: &Report, at: usize) -> Option<Lesson> {
+        let Some(course) = &self.course else {
+            return sco_for(report, at).map(|sco| Lesson::Sco(Box::new(sco)));
+        };
+        (at < course.activities.len()).then(|| Lesson::Activity {
+            course: Arc::clone(course),
+            at,
         })
     }
 }
@@ -247,6 +300,26 @@ impl Player {
 enum Shown<'a> {
     ByHand(&'a TrackServer),
     Run(Arc<TrackServer>),
+}
+
+impl Shown<'_> {
+    fn server(&self) -> &TrackServer {
+        match self {
+            Self::ByHand(server) => server,
+            Self::Run(server) => server,
+        }
+    }
+}
+
+impl OpenPackage {
+    /// The server whose log and data the window shows, and the number of its log.
+    fn shown(&self) -> Option<(u64, Shown<'_>)> {
+        if let Some((source, server)) = self.runs.shown() {
+            return Some((source, Shown::Run(server)));
+        }
+        let player = self.player.as_ref()?;
+        Some((player.source, Shown::ByHand(&player.server)))
+    }
 }
 
 /// A number that no other log has. 0 stands for no log.
@@ -290,6 +363,47 @@ fn sco_for(report: &Report, at: usize) -> Option<Sco> {
         });
     }
     Some(sco)
+}
+
+/// The course as the server launches it, if the package is cmi5 or xAPI.
+fn course(report: &Report) -> Option<Course> {
+    let kind = match report.standard? {
+        Standard::Cmi5 => Kind::Cmi5,
+        Standard::Xapi => Kind::Xapi,
+        _ => return None,
+    };
+    let details = report.course.as_ref()?;
+    let titled = |title: &Option<String>, id: &str| title.clone().unwrap_or_else(|| id.to_string());
+    let activities = report.items.iter().map(|item| {
+        let details = item.activity.clone().unwrap_or_default();
+        let score = item.mastery_score.as_deref();
+        Activity {
+            id: item.identifier.clone(),
+            title: titled(&item.title, &item.identifier),
+            launch: item.href.clone(),
+            move_on: details
+                .move_on
+                .as_deref()
+                .map(MoveOn::parse)
+                .unwrap_or_default(),
+            mastery_score: score.and_then(|score| score.trim().parse().ok()),
+            launch_parameters: details.launch_parameters,
+            entitlement_key: details.entitlement_key,
+            own_window: details.launch_method.as_deref() == Some("OwnWindow"),
+            blocks: details.blocks,
+        }
+    });
+    let blocks = details.blocks.iter().map(|block| Block {
+        id: block.identifier.clone(),
+        title: titled(&block.title, &block.identifier),
+    });
+    Some(Course {
+        kind,
+        id: details.identifier.clone(),
+        title: titled(&details.title, &details.identifier),
+        activities: activities.collect(),
+        blocks: blocks.collect(),
+    })
 }
 
 fn nothing_open() -> io::Error {

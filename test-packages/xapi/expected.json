@@ -1,0 +1,138 @@
+{
+  "standard": "xAPI",
+  "sessions": {
+    "clean": ["PUT statements", "PUT statements", "PUT statements"],
+    "state": ["GET activities/state", "PUT activities/state", "GET activities/state", "PUT statements", "PUT statements", "PUT statements"],
+    "nothing": [],
+    "clean-then-read": ["PUT statements", "PUT statements", "PUT statements", "GET activities/state"],
+    "two": ["PUT statements", "PUT statements"]
+  },
+  "packages": [
+    {
+      "package": "good/single-activity.zip",
+      "about": "One activity to launch",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "https://example.com/course", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "good/in-folder.zip",
+      "about": "Everything is in one folder, which the convention for these packages allows",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "https://example.com/course", "launch": "course/index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "good/several-activities.zip",
+      "about": "A second activity that is only described, not launched",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "https://example.com/course", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "good/save-and-read-state.zip",
+      "about": "Looks for a bookmark, saves one, and reads it back",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "https://example.com/course", "launch": "index.html", "session": "state" }
+      ]
+    },
+    {
+      "package": "broken/manifest-malformed.zip",
+      "about": "tincan.xml is not well-formed XML",
+      "inspection": [{ "code": "manifest-malformed", "file": "tincan.xml", "line": null, "subject": null }],
+      "runtime": null
+    },
+    {
+      "package": "broken/manifest-not-alone-in-folder.zip",
+      "about": "tincan.xml is in a folder, and there are files outside it",
+      "inspection": [{ "code": "manifest-not-at-root", "file": "course/tincan.xml", "line": null, "subject": null }],
+      "runtime": null
+    },
+    {
+      "package": "broken/manifest-wrong-namespace.zip",
+      "about": "The namespace is not the one for tincan.xml",
+      "inspection": [{ "code": "manifest-invalid", "file": "tincan.xml", "line": 2, "subject": "xmlns" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/manifest-no-name.zip",
+      "about": "The activity has no name",
+      "inspection": [{ "code": "manifest-invalid", "file": "tincan.xml", "line": 4, "subject": "https://example.com/course" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/id-not-an-address.zip",
+      "about": "The id of the activity is not a full address",
+      "inspection": [{ "code": "identifier-invalid", "file": "tincan.xml", "line": 4, "subject": "course" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/launch-missing.zip",
+      "about": "No activity has a launch address",
+      "inspection": [{ "code": "launch-missing", "file": "tincan.xml", "line": 4, "subject": "https://example.com/course" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/launch-parameter-conflict.zip",
+      "about": "The launch address already has a parameter that the LMS adds",
+      "inspection": [{ "code": "launch-parameter-conflict", "file": "tincan.xml", "line": 7, "subject": "actor" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/launch-file-missing.zip",
+      "about": "The launch file is not in the package",
+      "inspection": [{ "code": "file-missing", "file": "tincan.xml", "line": 7, "subject": "index.html" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/launch-file-wrong-case.zip",
+      "about": "The launch file is called Index.html",
+      "inspection": [{ "code": "file-case-mismatch", "file": "tincan.xml", "line": 7, "subject": "index.html" }],
+      "runtime": null
+    },
+    {
+      "package": "broken/runtime-no-statements.zip",
+      "about": "Sends nothing",
+      "inspection": [],
+      "runtime": [{ "code": "statements-missing" }],
+      "launches": [
+        { "item": "https://example.com/course", "launch": "index.html", "session": "nothing" }
+      ]
+    },
+    {
+      "package": "broken/runtime-no-version-header.zip",
+      "about": "Sends one request without the xAPI version",
+      "inspection": [],
+      "runtime": [{ "code": "version-header-missing" }],
+      "launches": [
+        { "item": "https://example.com/course", "launch": "index.html", "session": "clean-then-read" }
+      ]
+    },
+    {
+      "package": "broken/runtime-score-out-of-range.zip",
+      "about": "Sends a scaled score of 90 instead of 0.9",
+      "inspection": [],
+      "runtime": [{ "code": "statement-invalid" }],
+      "launches": [
+        { "item": "https://example.com/course", "launch": "index.html", "session": "two" }
+      ]
+    },
+    {
+      "package": "broken/runtime-verb-not-an-address.zip",
+      "about": "Sends a verb whose id is not a full address",
+      "inspection": [],
+      "runtime": [{ "code": "statement-invalid" }],
+      "launches": [
+        { "item": "https://example.com/course", "launch": "index.html", "session": "two" }
+      ]
+    }
+  ]
+}

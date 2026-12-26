@@ -18,11 +18,14 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
 
   let library: Library = { scenarios: [], profiles: [], problems: [] };
   let canPlay = false;
+  /** LMS profiles are about SCORM calls, so other courses run once, without a choice. */
+  let usesProfiles = true;
   let status: RunStatus | null = null;
   let stage: string | null = null;
   let results: RunResult[] = [];
 
-  const chosenProfiles = () => [...byId("profile-list").querySelectorAll<HTMLInputElement>("input:checked")].map((box) => box.value);
+  const checkedProfiles = () => [...byId("profile-list").querySelectorAll<HTMLInputElement>("input:checked")].map((box) => box.value);
+  const chosenProfiles = () => (usesProfiles ? checkedProfiles() : ["standard"]);
   const isRecorded = () => status?.recorded.some(([item, id]) => item === Number(lesson.value) && id === scenario.value) ?? false;
 
   const note = (): string => {
@@ -48,7 +51,8 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
     scenario.disabled = lesson.disabled = running;
     run.hidden = replay.hidden = running;
     stop.hidden = !running;
-    profiles.hidden = byId("add-scenario").hidden = running;
+    profiles.hidden = running || !usesProfiles;
+    byId("add-scenario").hidden = running;
     byId("show-results").hidden = running || results.length === 0;
     if (running && (hadFocus === run || hadFocus === replay)) stop.focus();
 
@@ -67,7 +71,7 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
   };
 
   const loadLibrary = async () => {
-    const chosen = chosenProfiles();
+    const chosen = checkedProfiles();
     library = await invoke<Library>("scenario_library");
     fill(scenario, library.scenarios.map(({ id, name }) => ({ value: id, text: name })));
     byId("profile-list").replaceChildren(
@@ -184,7 +188,8 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
     if (!profiles.contains(event.target as Node)) profiles.open = false;
   });
 
-  course.onOpen((lessons) => {
+  course.onOpen((lessons, scorm) => {
+    usesProfiles = scorm;
     canPlay = lessons.length > 0;
     results = [];
     status = null;

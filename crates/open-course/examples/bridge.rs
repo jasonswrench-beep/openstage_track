@@ -43,6 +43,19 @@ fn main() -> io::Result<()> {
                 let name = file.file_name().unwrap_or_default().to_string_lossy();
                 track.save_report(file, "test").map(|()| json!(name))
             }
+            "course_statements" => Ok(json!(
+                track.statements(number("source") as u64, number("first"))
+            )),
+            // The path stands in for the file dialog here too.
+            "export_statements" => {
+                let indexes: Vec<usize> = serde_json::from_value(args["indexes"].clone())?;
+                match args["path"].as_str() {
+                    Some(path) => track
+                        .export_statements(number("source") as u64, &indexes, path.as_ref())
+                        .map(|count| json!(count)),
+                    None => Ok(Value::Null),
+                }
+            }
             "end_course" => {
                 track.end();
                 Ok(Value::Null)

@@ -72,7 +72,7 @@ export function setUpPaneKeys(panes: HTMLElement[]): (press: KeyPress) => boolea
   const focusPane = (pane: HTMLElement) => {
     // A filled package tree takes the focus on its current item, and a playing course in its frame; an ordinary pane
     // takes it itself.
-    const target = pane.querySelector<HTMLElement>('.pane-body[tabindex="0"], [role="treeitem"][tabindex="0"], iframe');
+    const target = pane.querySelector<HTMLElement>('.pane-body[tabindex="0"]:not([hidden], [hidden] *), [role="treeitem"][tabindex="0"], iframe');
     target?.focus();
   };
 

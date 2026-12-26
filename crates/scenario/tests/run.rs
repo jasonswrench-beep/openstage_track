@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use openstage_scenario::{
-    Host, Outcome, Plan, RunResult, SCORM_12, Scenario, StepOutcome, profiles, read_scenario, run,
+    Host, Lesson, Outcome, Plan, RunResult, Scenario, StepOutcome, profiles, read_scenario, run,
     scenarios,
 };
 use serde_json::{Value, json};
@@ -91,8 +91,7 @@ fn play(scenario: &Scenario, profile: &Profile, host: &Actor) -> RunResult {
     let folder = tempfile::tempdir().unwrap();
     let plan = Plan {
         root: folder.path(),
-        sco: &Sco::new("a", "index.html"),
-        words: &SCORM_12,
+        lesson: &Lesson::Sco(Box::new(Sco::new("a", "index.html"))),
         scenario,
         profile,
     };

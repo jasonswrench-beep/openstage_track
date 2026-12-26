@@ -1,7 +1,6 @@
 # Test packages
 
-Course packages with known contents, for testing OpenStage Track. SCORM 1.2 and
-SCORM 2004 are done; cmi5 and xAPI will get their own folders beside them.
+Course packages with known contents, for testing OpenStage Track, with a folder for each standard.
 
 | Path | What it is |
 | --- | --- |
@@ -10,9 +9,10 @@ SCORM 2004 are done; cmi5 and xAPI will get their own folders beside them.
 | scorm12/good | 8 packages that should give no findings |
 | scorm12/broken | 33 packages with one defect each: 29 found by inspection, 4 found by playing the course |
 | [scorm2004](scorm2004/EXPECTED.md) | The same for SCORM 2004, 2nd to 4th editions: 13 good packages and 26 broken ones, 6 of them found by playing |
+| [cmi5/EXPECTED.md](cmi5/EXPECTED.md), [xapi/EXPECTED.md](xapi/EXPECTED.md) | The same for cmi5 and xAPI, 58 packages. Each folder has its own expected.json |
 | [real](real/README.md) | Place for real exports from Author, Scroll and others |
-| build.mjs, scorm2004/build.mjs | Build the zips and EXPECTED.md |
-| finish.mjs | Writes or checks the files, for every standard |
+| build.mjs, scorm2004/build.mjs, build-xapi.mjs | Build the zips and EXPECTED.md: for SCORM 1.2, for SCORM 2004, and for cmi5 and xAPI |
+| finish.mjs | Writes or checks the files, for SCORM |
 | zip.mjs | Writes the zips, for every standard |
 
 ## Using them in a test
@@ -33,7 +33,8 @@ A missing finding is a failure, and so is an extra one.
 
 A listed file that is missing or in the wrong case is reported at its `<file>` line. In
 `sessions`, `{ "repeat": "x", "times": 4097 }` stands for a string of 4,097 x characters.
-Each course makes all its calls as soon as it loads.
+Each course makes all its calls as soon as it loads. For cmi5 and xAPI, `sessions` lists the
+requests to the record store as the call log names them.
 
 Identifier defects, and some reference defects, also break the manifest schema. Only the specific
 finding is expected, not `manifest-invalid` as well.
@@ -48,6 +49,8 @@ node test-packages/build.mjs --check
 node test-packages/scorm2004/build.mjs
 node test-packages/scorm2004/build.mjs --check
 ```
+
+For cmi5 and xAPI, use `build-xapi.mjs` in the same way.
 
 Do not unpack and re-zip a package by hand. Some have file names that Windows cannot store.
 

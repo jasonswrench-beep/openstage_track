@@ -19,6 +19,8 @@ export async function buildBridge(): Promise<void> {
 export class Bridge {
   /** The file that the next dialog, to open or to save, returns, or null if the person cancels it. */
   choice: string | null = null;
+  /** The same for the dialog that asks where to save. */
+  saveAs: string | null = null;
   readonly #process: ChildProcess;
   readonly #waiting = new Map<number, (answer: { ok?: unknown; error?: string }) => void>();
   #next = 1;
@@ -68,6 +70,7 @@ export class Bridge {
       if (this.choice === null) return Promise.resolve({ ok: command === "save_scenario" ? false : null });
       args = { ...args, path: this.choice };
     }
+    if (command === "export_statements") args = { ...args, path: this.saveAs };
     const id = this.#next++;
     return new Promise((resolve) => {
       this.#waiting.set(id, resolve);

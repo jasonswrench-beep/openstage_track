@@ -3,12 +3,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use track_server::{Action, Profile, Sco, Settings, StageCommand, StageReply, TrackServer};
+use track_server::{Action, Profile, Settings, StageCommand, StageReply, TrackServer};
 
 use crate::check::{Facts, Holds, Verdict, Visit, warnings_of};
+use crate::lesson::{Lesson, Ready};
 use crate::result::{Item, LogWarning, Named, Outcome, RunResult, StepOutcome, StepResult};
 use crate::scenario::{Attempt, Check, Condition, Otherwise, Scenario, SessionStep, Step};
-use crate::words::Vocabulary;
 
 /// A little longer than the stage itself waits, so that its reason is heard.
 const OPENING: Duration = Duration::from_secs(40);
@@ -43,8 +43,7 @@ pub trait Host {
 pub struct Plan<'a> {
     /// The unpacked package.
     pub root: &'a Path,
-    pub sco: &'a Sco,
-    pub words: &'static Vocabulary,
+    pub lesson: &'a Lesson,
     pub scenario: &'a Scenario,
     pub profile: &'a Profile,
 }
@@ -69,8 +68,8 @@ pub fn run(plan: &Plan, host: &dyn Host) -> Run {
             name: plan.profile.name.clone(),
         },
         item: Item {
-            identifier: plan.sco.id.clone(),
-            title: plan.sco.title.clone(),
+            identifier: plan.lesson.id().into(),
+            title: plan.lesson.title().into(),
         },
         outcome: Outcome::Fail,
         problem: None,
@@ -95,6 +94,7 @@ pub fn run(plan: &Plan, host: &dyn Host) -> Run {
 
     let mut session = Session {
         plan,
+        lesson: plan.lesson.ready(&plan.scenario.course),
         host,
         server: &server,
         visit_start: 0,
@@ -131,6 +131,7 @@ pub fn run(plan: &Plan, host: &dyn Host) -> Run {
 
     result.data = session.values();
     let abrupt = session.abrupt;
+    let unfinished = plan.lesson.words().warning("finish-missing");
     result.log = server.log();
     result.warnings = result
         .log
@@ -142,7 +143,7 @@ pub fn run(plan: &Plan, host: &dyn Host) -> Run {
         })
         // The scenario itself kept the course from finishing.
         .filter(|(entry, warning)| {
-            warning.code != "finish-missing" || !abrupt.contains(&entry.launch)
+            Some(warning.code.as_str()) != unfinished || !abrupt.contains(&entry.launch)
         })
         .map(|(entry, warning)| LogWarning {
             code: warning.code.clone(),
@@ -187,6 +188,8 @@ enum End {
 
 struct Session<'a> {
     plan: &'a Plan<'a>,
+    /// The lesson, with what the scenario changes about it.
+    lesson: Ready,
     host: &'a dyn Host,
     server: &'a TrackServer,
     /// Where the latest visit begins in the log.
@@ -267,32 +270,9 @@ impl Session<'_> {
     fn open(&mut self, attempt: Attempt) -> Result<(), End> {
         self.last_visit = self.closed_as.take();
         self.visit_start = self.server.log().len();
-        let sco = self.sco();
-        let url = match attempt {
-            Attempt::Same => self.server.launch(sco),
-            Attempt::New => self.server.launch_new_attempt(sco),
-        };
+        let url = self.lesson.launch(self.server, attempt == Attempt::New);
         let url = url.map_err(|error| End::Problem(format!("{error}.")))?;
         self.ask(StageCommand::Open { url }, OPENING).map(drop)
-    }
-
-    /// The lesson, with what this scenario changes about it.
-    fn sco(&self) -> Sco {
-        let mut sco = self.plan.sco.clone();
-        let course = &self.plan.scenario.course;
-        if let Some(score) = &course.mastery_score {
-            sco.mastery_score = Some(score.clone());
-        }
-        if let Some(seconds) = course.time_limit_seconds {
-            sco.max_time_allowed = Some((self.plan.words.time_limit)(seconds));
-        }
-        if let Some(action) = &course.time_limit_action {
-            sco.time_limit_action = Some(action.clone());
-        }
-        if let Some(data) = &course.launch_data {
-            sco.data_from_lms = Some(data.clone());
-        }
-        sco
     }
 
     fn close(&mut self, abrupt: bool) -> Result<(), End> {
@@ -379,7 +359,7 @@ impl Session<'_> {
             None => self.read_screen()?,
         };
         Ok(condition.test(&Facts {
-            words: self.plan.words,
+            words: self.plan.lesson.words(),
             values: &self.values(),
             log: &self.server.log_from(self.visit_start),
             screen: &screen,

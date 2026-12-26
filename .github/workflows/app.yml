@@ -21,6 +21,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: node test-packages/build-xapi.mjs --check
       - run: npx playwright install --with-deps chromium
       - run: npm run test:ui
 

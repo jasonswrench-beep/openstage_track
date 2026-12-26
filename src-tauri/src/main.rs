@@ -6,7 +6,7 @@ mod mac;
 
 use std::path::Path;
 
-use openstage_open_course::{Added, Library, Opened, RunStatus, Track, Update};
+use openstage_open_course::{Added, Library, Opened, RunStatus, Statements, Track, Update};
 use openstage_scenario::RunResult;
 use tauri::webview::NewWindowResponse;
 use tauri::{
@@ -64,6 +64,37 @@ fn course_update(track: State<Track>, source: u64, first: usize) -> Update {
 #[tauri::command(async)]
 fn end_course(track: State<Track>) {
     track.end();
+}
+
+#[tauri::command(async)]
+fn course_statements(track: State<Track>, source: u64, first: usize) -> Statements {
+    track.statements(source, first)
+}
+
+/// Asks where to save statements. Returns how many were saved, or nothing if the person cancels.
+#[tauri::command(async)]
+fn export_statements(
+    window: WebviewWindow,
+    track: State<Track>,
+    source: u64,
+    indexes: Vec<usize>,
+) -> Result<Option<usize>, String> {
+    let file = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Export statements")
+        .set_file_name("statements.json")
+        .add_filter("JSON", &["json"])
+        .blocking_save_file();
+    let Some(file) = file else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    track
+        .export_statements(source, &indexes, &path)
+        .map(Some)
+        .map_err(|error| error.to_string())
 }
 
 // Scenarios and LMS profiles.
@@ -215,7 +246,9 @@ fn main() {
             learner_done,
             stop_scenario,
             save_scenario,
-            save_report
+            save_report,
+            course_statements,
+            export_statements
         ])
         .setup(|app| {
             if let Ok(folder) = app.path().app_config_dir() {
