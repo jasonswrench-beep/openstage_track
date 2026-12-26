@@ -1,0 +1,58 @@
+name: Mac app
+
+# A Mac on GitHub costs ten times as much per minute as Linux. So this runs only for changes to the program itself, and
+# for everything that reaches main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - src-tauri/**
+      - tests/app/mac/**
+      - .github/workflows/mac.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      # "-" seals the program without a certificate. Without a seal, a Mac calls a downloaded program damaged. A release
+      # is signed and notarized with OpenStage's own certificate instead.
+      - name: Build the program for Apple and Intel Macs
+        run: npm run tauri build -- --target universal-apple-darwin --bundles app -- --locked
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+      - name: Check the seal and pack the program
+        run: |
+          cd src-tauri/target/universal-apple-darwin/release/bundle/macos
+          codesign --verify --deep --strict "OpenStage Track.app"
+          lipo -archs "OpenStage Track.app/Contents/MacOS/openstage-track"
+          ditto -c -k --keepParent "OpenStage Track.app" "$GITHUB_WORKSPACE/OpenStage-Track-mac-test.zip"
+      - name: Open the program and play courses in it
+        run: tests/app/mac/check.sh "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app"
+      - name: Keep the program
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: openstage-track-mac
+          path: OpenStage-Track-mac-test.zip
+      - name: Keep pictures of its window
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: openstage-track-mac-pictures
+          path: test-results/mac/

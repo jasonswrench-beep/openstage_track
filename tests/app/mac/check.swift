@@ -1,0 +1,253 @@
+// Checks the built Mac program: its window, its keyboard, playing courses, a scenario, and what is left behind.
+// A Mac web view can't be watched from outside as WebView2 can. So this uses the program as VoiceOver does, by the
+// accessibility tree and the keyboard, which also shows that both work. Run it with check.sh.
+import AppKit
+import ApplicationServices
+
+struct Failure: Error, CustomStringConvertible {
+  let description: String
+}
+
+let arguments = CommandLine.arguments
+guard arguments.count == 5 else { fatalError("Run check.sh instead.") }
+let (program, simpleCourse, browserCourse, pictures) = (arguments[1], arguments[2], arguments[3], arguments[4])
+
+// MARK: The accessibility tree
+
+func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+  var value: CFTypeRef?
+  return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+}
+
+func text(_ element: AXUIElement, _ name: String) -> String { attribute(element, name) as? String ?? "" }
+
+/// The element and all below it, in reading order.
+func all(_ element: AXUIElement, depth: Int = 0) -> [AXUIElement] {
+  guard depth < 60 else { return [] }
+  let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+  return [element] + children.flatMap { all($0, depth: depth + 1) }
+}
+
+/// Everything that the element and those below it say.
+func words(_ element: AXUIElement) -> String {
+  all(element).flatMap { [text($0, kAXTitleAttribute), text($0, kAXDescriptionAttribute), text($0, kAXValueAttribute)] }
+    .filter { !$0.isEmpty }.joined(separator: " ")
+}
+
+func waitFor<T>(_ what: String, seconds: Double = 20, _ look: () throws -> T?) throws -> T {
+  let end = Date().addingTimeInterval(seconds)
+  repeat {
+    if let found = try look() { return found }
+    RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+  } while Date() < end
+  throw Failure(description: "Waited \(Int(seconds)) seconds for this: \(what)")
+}
+
+func check(_ right: Bool, _ what: String) throws {
+  if !right { throw Failure(description: "This is not so: \(what)") }
+  print("ok: \(what)")
+}
+
+func picture(_ name: String) {
+  let capture = Process()
+  capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+  capture.arguments = ["-x", "\(pictures)/\(name).png"]
+  try? capture.run()
+  capture.waitUntilExit()
+}
+
+// MARK: The program
+
+let keys: [String: CGKeyCode] = [
+  "1": 18, "2": 19, "3": 20, "5": 23, "o": 31, "q": 12, "=": 24, "0": 29,
+  "Enter": 36, "Tab": 48, "Escape": 53, "Down": 125, "F6": 97,
+]
+
+final class Track {
+  let process = Process()
+  let temporary: URL
+  let root: AXUIElement
+
+  init(_ course: String) throws {
+    // Its own temporary folder, to see that the unpacked course is deleted from it.
+    temporary = FileManager.default.temporaryDirectory.appendingPathComponent("track-check-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+    process.executableURL = URL(fileURLWithPath: "\(program)/Contents/MacOS/openstage-track")
+    process.arguments = [course]
+    process.environment = ProcessInfo.processInfo.environment.merging(["TMPDIR": temporary.path + "/"]) { $1 }
+    try process.run()
+    root = AXUIElementCreateApplication(process.processIdentifier)
+    AXUIElementSetMessagingTimeout(root, 5)
+  }
+
+  /// The element with this id in Track's page.
+  func find(_ id: String) -> AXUIElement? { all(root).first { text($0, "AXDOMIdentifier") == id } }
+
+  func get(_ id: String) throws -> AXUIElement { try waitFor("the element \(id)") { find(id) } }
+
+  func says(_ id: String) -> String { find(id).map(words) ?? "" }
+
+  func toFront() {
+    NSRunningApplication(processIdentifier: process.processIdentifier)?.activate(options: [.activateAllWindows])
+    RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+  }
+
+  func press(_ key: String, _ flags: CGEventFlags = []) {
+    for down in [true, false] {
+      let event = CGEvent(keyboardEventSource: nil, virtualKey: keys[key]!, keyDown: down)!
+      event.flags = flags
+      event.post(tap: .cghidEventTap)
+    }
+    RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+  }
+
+  func click(_ id: String) throws {
+    let result = AXUIElementPerformAction(try get(id), kAXPressAction as CFString)
+    if result != .success { throw Failure(description: "\(id) can't be pressed: \(result.rawValue)") }
+  }
+
+  /// The ids of the element that has the focus and of all around it.
+  func focus() -> [String] {
+    var ids: [String] = []
+    var element = attribute(root, kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
+    while let current = element {
+      ids.append(text(current, "AXDOMIdentifier"))
+      element = attribute(current, kAXParentAttribute).map { $0 as! AXUIElement }
+    }
+    return ids
+  }
+
+  func focusIs(in id: String, after what: String) throws {
+    _ = try waitFor("\(what) moves the focus to \(id), not \(focus())", seconds: 5) { focus().contains(id) ? true : nil }
+    print("ok: \(what) moves the focus to \(id)")
+  }
+
+  /// Presses a button of a message box that a course shows.
+  func answer(_ message: String, with button: String) throws {
+    let box = try waitFor("a message box that says: \(message)") {
+      (attribute(root, kAXWindowsAttribute) as? [AXUIElement] ?? []).first { window in
+        text(window, "AXDOMIdentifier").isEmpty && find(button: button, in: window) != nil && words(window).contains(message)
+      }
+    }
+    print("ok: a message box says: \(message)")
+    AXUIElementPerformAction(find(button: button, in: box)!, kAXPressAction as CFString)
+  }
+
+  func find(button: String, in window: AXUIElement) -> AXUIElement? {
+    all(window).first { text($0, kAXRoleAttribute) == kAXButtonRole && text($0, kAXTitleAttribute) == button }
+  }
+
+  /// Opens the first lesson by keyboard.
+  func playByKeyboard() throws {
+    _ = try waitFor("a package to open", seconds: 60) { says("tree").contains(".zip") ? true : nil }
+    toFront()
+    press("1", .maskCommand)
+    try focusIs(in: "pane-tree", after: "Command and 1")
+    press("Down")
+    press("Enter")
+  }
+
+  func unpacked() throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: temporary.path).filter { $0.hasPrefix("openstage-track-") }
+  }
+
+  func quit() throws {
+    try check(try unpacked().count == 1, "the course is unpacked in one folder")
+    toFront()
+    press("q", .maskCommand)
+    _ = try waitFor("Command and Q to end the program") { process.isRunning ? nil : true }
+    try check(try unpacked().isEmpty, "the unpacked course is deleted when the program ends")
+    try check(process.terminationReason == .exit && process.terminationStatus == 0, "the program ends without a crash")
+  }
+}
+
+// MARK: The checks
+
+func simple(_ track: Track) throws {
+  try track.playByKeyboard()
+  _ = try waitFor("the course to report that it is completed") {
+    track.says("data").contains("cmi.core.lesson_status") && track.says("data").contains("completed") ? true : nil
+  }
+  try check(track.says("log").contains("LMSInitialize") && track.says("log").contains("LMSSetValue"), "the course plays and its calls are listed")
+  picture("course")
+
+  // The course has the focus now, so these keys arrive through its frame.
+  track.press("2", .maskCommand)
+  try track.focusIs(in: "pane-course", after: "Command and 2")
+  track.press("3", .maskCommand)
+  try track.focusIs(in: "pane-data", after: "Command and 3 inside the course")
+  track.press("F6")
+  try track.focusIs(in: "pane-log", after: "F6")
+  track.press("5", .maskCommand)
+  try track.focusIs(in: "scenario", after: "Command and 5")
+  track.press("Tab")
+  try track.focusIs(in: "profiles-summary", after: "Tab")
+
+  let height = {
+    var size = CGSize.zero
+    if let button = track.find("open-package"), let value = attribute(button, kAXSizeAttribute) {
+      AXValueGetValue(value as! AXValue, .cgSize, &size)
+    }
+    return size.height
+  }
+  let before = height()
+  track.press("=", .maskCommand)
+  _ = try waitFor("Command and + to make the text larger", seconds: 5) { height() > before + 1 ? true : nil }
+  print("ok: Command and + makes the text larger")
+  track.press("0", .maskCommand)
+
+  track.press("o", .maskCommand)
+  let panel = { all(track.root).first { text($0, kAXIdentifierAttribute) == "open-panel" || text($0, kAXRoleAttribute) == kAXSheetRole } }
+  _ = try waitFor("Command and O to ask for a file") { panel() }
+  print("ok: Command and O asks for a file")
+  track.press("Escape")
+  _ = try waitFor("Escape to close the question") { panel() == nil ? true : nil }
+
+  // The scenario bar starts with "First launch and clean exit" and the profile that follows the standard.
+  try track.click("run")
+  _ = try waitFor("a scenario to pass", seconds: 60) {
+    track.says("results-body").contains("Overall") && track.says("results-body").contains("Pass") ? true : nil
+  }
+  print("ok: a scenario plays by itself and passes")
+  picture("scenario-results")
+  track.press("Escape")
+}
+
+func browserFeatures(_ track: Track) throws {
+  try track.playByKeyboard()
+  try track.answer("Close this window?", with: "OK")
+  try track.answer("An alert from the course.", with: "OK")
+  try track.answer("Resume where you left off?", with: "OK")
+  try track.answer("Cancel this one.", with: "Cancel")
+  picture("message-box")
+  try track.answer("What is your name?", with: "OK")
+  let data = try waitFor("the course's own findings") { () -> String? in
+    let data = track.says("data")
+    return data.contains("prompt=") ? data : nil
+  }
+  for feature in ["frame", "commands-refused", "stayed", "popup-api", "popup-confirm", "popup-closed", "confirm", "cancel", "prompt"] {
+    try check(data.contains("\(feature)=yes"), "in a course, \(feature) is right")
+  }
+}
+
+guard AXIsProcessTrusted() else {
+  print("This needs the Accessibility permission.")
+  exit(1)
+}
+for (name, course, checks) in [("simple", simpleCourse, simple), ("browser-features", browserCourse, browserFeatures)] {
+  var track: Track?
+  do {
+    track = try Track(course)
+    try checks(track!)
+    try track!.quit()
+  } catch {
+    print("FAILED: \(error)")
+    picture("failed-\(name)")
+    if let track {
+      print("The window says:", words(track.root).prefix(6000))
+      if track.process.isRunning { track.process.terminate() }
+    }
+    exit(1)
+  }
+}
+print("The Mac program opens packages, plays them, runs a scenario, keeps courses apart, and cleans up.")

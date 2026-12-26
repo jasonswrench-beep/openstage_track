@@ -465,17 +465,18 @@
   }
 
   // src/keys.ts
+  var hasCommand = (event) => event.ctrlKey !== event.metaKey;
   function isWindowShortcut(event) {
-    if (event.altKey || event.metaKey) return false;
-    if (event.ctrlKey) return !event.shiftKey && /^[1-5]$/.test(event.key);
+    if (event.altKey) return false;
+    if (event.ctrlKey || event.metaKey) return hasCommand(event) && !event.shiftKey && /^[1-5]$/.test(event.key);
     return event.key === "F6" || event.key === "F1" && !event.shiftKey;
   }
   function forwardShortcuts(page) {
     const pass = (event) => {
       if (event.defaultPrevented || !isWindowShortcut(event)) return;
       event.preventDefault();
-      const { key, shiftKey, ctrlKey } = event;
-      const message = { type: "openstage-track:key", key, shiftKey, ctrlKey };
+      const { key, shiftKey } = event;
+      const message = { type: "openstage-track:key", key, shiftKey, ctrlKey: hasCommand(event) };
       page.parent.postMessage(message, "*");
     };
     const onKey = (event) => {

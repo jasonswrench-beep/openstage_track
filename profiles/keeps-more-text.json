@@ -1,0 +1,12 @@
+{
+  "id": "keeps-more-text",
+  "name": "Keeps more text",
+  "description": "Keeps up to 64,000 characters where SCORM 1.2 allows 255 or 4,096. A course that needs this loses data elsewhere.",
+  "behavior": {
+    "limits": {
+      "cmi.core.lesson_location": 64000,
+      "cmi.suspend_data": 64000,
+      "cmi.comments": 64000
+    }
+  }
+}

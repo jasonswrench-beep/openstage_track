@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { CourseView } from "./course.ts";
 import { el } from "./dom.ts";
+import { commandKey } from "./keys.ts";
 import { showResults } from "./results.ts";
 import type { Library, RunResult, RunStatus } from "./types.ts";
 
@@ -53,7 +54,7 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
 
     const learner = status?.learner ?? null;
     const doneHadFocus = document.activeElement === byId("turn-done");
-    if (learner && turn.hidden) course.say(`Your turn. ${learner.instructions} Then press Control 5 and choose Done.`);
+    if (learner && turn.hidden) course.say(`Your turn. ${learner.instructions} Then press ${commandKey} 5 and choose Done.`);
     turn.hidden = learner === null;
     byId("instructions").textContent = learner?.instructions ?? "";
     if (doneHadFocus && turn.hidden) (running ? stop : run).focus();

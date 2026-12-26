@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Track serves the course from this computer over plain HTTP, and a course may show pages from the web, as it can in
+       a browser. macOS blocks both unless told otherwise. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+    <key>NSAllowsArbitraryLoadsInWebContent</key>
+    <true/>
+  </dict>
+  <!-- Without these, macOS ends the program when a course asks for the microphone or the camera. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>The course you are testing wants to record sound.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>The course you are testing wants to use the camera.</string>
+</dict>
+</plist>

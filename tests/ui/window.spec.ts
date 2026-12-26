@@ -26,6 +26,29 @@ test("F6 and Ctrl with a number move between the panes", async ({ page }) => {
   }
 });
 
+test.describe("on a Mac", () => {
+  test.beforeEach(({ page }) => page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "MacIntel" })));
+
+  test("Command works in place of Ctrl, and the list of shortcuts says so", async ({ page }) => {
+    await page.goto("/");
+    for (const [at, name] of PANES.entries()) {
+      await page.keyboard.press(`Meta+${at + 1}`);
+      expect(await focusedPane(page)).toBe(name);
+    }
+    await page.keyboard.press("Meta+5");
+    await expect(page.locator("#scenario")).toBeFocused();
+    await page.keyboard.press("Meta+o");
+    await expect(page.locator("#notice")).toContainText("Packages can be opened only in the OpenStage Track program");
+    await expect(page.getByRole("button", { name: "Open package" })).toHaveAttribute("aria-keyshortcuts", "Meta+O");
+    await page.keyboard.press("F1");
+    const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(list).toContainText("Command + O");
+    await expect(list).not.toContainText("Ctrl");
+    await expect(list).toContainText("hold Fn for F1 and F6");
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  });
+});
+
 test("Tab reaches everything in reading order and leaves again", async ({ page }) => {
   await page.goto("/?sample");
   await expect(page.getByRole("tree")).toBeVisible();

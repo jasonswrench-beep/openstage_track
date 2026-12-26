@@ -4,6 +4,7 @@ import { showLog } from "./calllog.ts";
 import { showData } from "./datamodel.ts";
 import { el } from "./dom.ts";
 import { showFindings } from "./findings.ts";
+import { commandKey, pressOf } from "./keys.ts";
 import type { KeyPress } from "./panes.ts";
 import { showTree } from "./tree.ts";
 import type { CourseUpdate, LaunchItem, OpenedPackage, TreeNode } from "./types.ts";
@@ -142,7 +143,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
       playing = item;
       showFrame(el("iframe", { title, src: url, allow: "autoplay; fullscreen" }));
       listeners.play(item);
-      say(`Playing ${title}. Press Control 2 to go to it.`);
+      say(`Playing ${title}. Press ${commandKey} 2 to go to it.`);
     } catch (error) {
       complain(`${title} can't be played: ${error}`);
     }
@@ -201,7 +202,8 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
 
   openButton.addEventListener("click", chooseAndOpen);
   document.addEventListener("keydown", (event) => {
-    if (event.key.toLowerCase() !== "o" || !event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
+    const press = pressOf(event);
+    if (press?.key.toLowerCase() !== "o" || !press.ctrlKey || press.shiftKey) return;
     event.preventDefault();
     if (!document.querySelector("dialog[open]")) chooseAndOpen();
   });
