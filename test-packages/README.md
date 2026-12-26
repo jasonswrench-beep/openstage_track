@@ -1,7 +1,7 @@
 # Test packages
 
-Course packages with known contents, for testing OpenStage Track. SCORM 1.2 is done;
-SCORM 2004, cmi5 and xAPI will get their own folders beside it.
+Course packages with known contents, for testing OpenStage Track. SCORM 1.2 and
+SCORM 2004 are done; cmi5 and xAPI will get their own folders beside them.
 
 | Path | What it is |
 | --- | --- |
@@ -9,8 +9,10 @@ SCORM 2004, cmi5 and xAPI will get their own folders beside it.
 | [scorm12/expected.json](scorm12/expected.json) | The same, for tests. Written by hand |
 | scorm12/good | 8 packages that should give no findings |
 | scorm12/broken | 33 packages with one defect each: 29 found by inspection, 4 found by playing the course |
+| [scorm2004](scorm2004/EXPECTED.md) | The same for SCORM 2004, 2nd to 4th editions: 13 good packages and 26 broken ones, 6 of them found by playing |
 | [real](real/README.md) | Place for real exports from Author, Scroll and others |
-| build.mjs | Builds the zips and EXPECTED.md |
+| build.mjs, scorm2004/build.mjs | Build the zips and EXPECTED.md |
+| finish.mjs | Writes or checks the files, for every standard |
 | zip.mjs | Writes the zips, for every standard |
 
 ## Using them in a test
@@ -25,6 +27,8 @@ A missing finding is a failure, and so is an extra one.
 | `code` | The finding's name |
 | `subject` | The file, identifier or data element at fault; `null` means the test should not check it |
 | `file`, `line` | Where the finding points; `null` means the test should not check it |
+| `standard` | The standard and edition that Track should find. Only in SCORM 2004 |
+| `play` | How to play a course that moves between its lessons by itself; without it, open each lesson in turn |
 | `launches` | Each playable item, the address it opens, and the name of its call list in `sessions` |
 
 A listed file that is missing or in the wrong case is reported at its `<file>` line. In
@@ -36,11 +40,13 @@ finding is expected, not `manifest-invalid` as well.
 
 ## Changing them
 
-Edit `build.mjs` and `expected.json`, then run:
+Edit the standard's `build.mjs` and `expected.json`, then run, for example:
 
 ```
 node test-packages/build.mjs
 node test-packages/build.mjs --check
+node test-packages/scorm2004/build.mjs
+node test-packages/scorm2004/build.mjs --check
 ```
 
 Do not unpack and re-zip a package by hand. Some have file names that Windows cannot store.

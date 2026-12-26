@@ -90,6 +90,7 @@ Use the neutral names below and the scenario works for every standard. The stand
 
 - Elements: `completion`, `success`, `score`, `masteryScore`, `progress`, `completionThreshold`, `location`,
   `suspendData`, `entry`, `exit`, `learnerName`, `learnerId`, `sessionTime`, `totalTime`, `timeLimit`, `timeLimitAction`
+  - `score` and `masteryScore` are in the standard's own scale: 0 to 100 in SCORM 1.2, and -1 to 1 in SCORM 2004.
 - Functions: `initialize`, `terminate`, `getValue`, `setValue`, `commit`
 
 ## What Track can't repeat

@@ -6,11 +6,15 @@ A free desktop app for course authors. It runs a course package the way a learni
 can see exactly what the package reports before it reaches a real one. Windows first, Apache 2.0, part of the OpenStage
 suite.
 
-**Where this stands:** Track opens a SCORM 1.2 package, lists its problems, plays its lessons, shows every call and
+**Where this stands:** Track opens a SCORM 1.2 or SCORM 2004 package, lists its problems, plays its lessons, shows every call and
 value, and runs scenarios against different kinds of LMS. Reports and the other standards are still to come.
 
 Choose **Open package**, then a lesson. Choosing the lesson again continues the same attempt, as a second visit would in
 an LMS. **Start over** begins a new attempt.
+
+A SCORM 2004 course can decide the order of its lessons. Track follows its rules, shows buttons such as **Continue** above
+the lesson, and logs each move. If the rules don't let a lesson open, Track says why. **Start over** begins the whole
+course again. [What Track covers](packages/scorm2004/README.md) lists the rules it follows and the few it leaves out.
 
 ## Scenarios
 
@@ -45,6 +49,7 @@ To see the panes filled with invented content, run `npm run dev` and open <http:
 | `crates/inspect` | Checks a package and unpacks it safely |
 | `crates/track-server` | Serves the course on this computer only and records its calls |
 | `crates/scenario` | Plays scenarios, checks what the course reported, and holds the LMS profiles |
+| `packages/scorm12`, `packages/scorm2004` | The LMS side that a course talks to, for each standard |
 | `packages/stage` | The page that clicks in the course for a scenario |
 | `crates/open-course` | Joins those. Both the window and the browser tests run it |
 | `src-tauri` | The window, the file dialog, and the few commands the page may use |

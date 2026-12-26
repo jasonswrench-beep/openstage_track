@@ -3,8 +3,8 @@ import type { Request } from "./requests.ts";
 import type { Tracking } from "./tracking.ts";
 
 /**
- * The sequencing behaviors of SCORM 2004 Sequencing and Navigation, section
- * 4.x and appendix C. Names such as SB.2.9 are the standard's own.
+ * The sequencing behaviors of SCORM 2004 Sequencing and Navigation. Names such
+ * as SB.2.9 are the standard's own. The README lists what is left out.
  */
 
 /** Sequencing said no. The message is for the author of the course. */

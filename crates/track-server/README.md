@@ -1,13 +1,13 @@
 # track-server
 
-Plays an unpacked SCORM 1.2 package as an LMS would and records every call the
+Plays an unpacked SCORM 1.2 or SCORM 2004 package as an LMS would and records every call the
 course makes. It has no Tauri dependency, so the app window, the command-line
 runner and the tests can all use it.
 
 - `src/` holds the local server, the call log, and what is saved between launches.
 - `assets/player.js` is built from [`packages/scorm12`](../../packages/scorm12), which
-  holds the API the course talks to. After changing that package, run
-  `npm run build` there and commit the result.
+  holds the API the course talks to, and [`packages/scorm2004`](../../packages/scorm2004).
+  After changing either, run `npm run build` in `packages/scorm12` and commit the result.
 
 ## Using it
 
@@ -26,6 +26,11 @@ server.data();               // current data-model values
 - Dropping the `TrackServer` stops it.
 - Text in the log comes from the course. Show it as text, never as HTML, and do not
   give the course view access to Tauri commands.
+
+For a SCORM 2004 lesson, set `Sco::scorm2004` to the edition and the course's activity tree from
+`crates/inspect`, and `Sco::id` to the activity to open. The page follows the sequencing rules and may
+open another lesson than the one asked for, or none. The log then has a `navigation` line with the
+request, what it opened and why. The page loads again by itself when the course moves on.
 
 When the player page is shown in a frame, it passes the window's shortcut keys (F6,
 Shift+F6, F1 and Ctrl+1 to Ctrl+5) to the page around it with `postMessage`, unless the
@@ -57,16 +62,20 @@ Log entries carry `warnings`, each with a stable `code`:
 
 | Code | Meaning |
 | --- | --- |
-| `value-too-long` | Text is over the SCORM 1.2 limit. By default it is kept, so the test can go on. A profile can cut it off or answer with error 405 instead. |
+| `value-too-long` | Text is over the limit of the standard. By default it is kept, so the test can go on. A profile can cut it off or refuse it (error 405, or 406 in SCORM 2004) instead. |
 | `value-near-limit` | Text is at 90% of the limit or more, or over it when counted in bytes. |
-| `value-out-of-range` | A number is outside its range. The call is refused with error 405. |
-| `initialize-missing` | The page closed and `LMSInitialize` never succeeded. Not reported when `Sco::asset` is set. |
-| `finish-missing` | The page closed without `LMSFinish`. |
+| `value-out-of-range` | A number is outside its range. The call is refused with error 405, or 407 in SCORM 2004. |
+| `initialize-missing` | The page closed and `LMSInitialize` or `Initialize` never succeeded. Not reported when `Sco::asset` is set. |
+| `finish-missing` | The page closed without `LMSFinish` or `Terminate`. |
 | `data-not-committed` | Values were set but not committed before the page closed, so they are lost. |
 | `calls-missing` | Some calls made while the page closed never arrived. |
 | `call-after-close` | A call arrived after its launch had ended. |
+| `status-overridden` | SCORM 2004: the course set a status, but the score or progress decides it and says otherwise. |
+| `data-not-resumed` | SCORM 2004: the course saved the learner's place, but didn't ask to be resumed. |
 
 ## Choices where the standard is open
+
+For SCORM 2004, see [`packages/scorm2004`](../../packages/scorm2004/README.md). For SCORM 1.2:
 
 - An unknown `cmi` element gives error 201. A name outside `cmi` gives 401.
 - A second `LMSInitialize`, or one after `LMSFinish`, gives error 101. Other calls

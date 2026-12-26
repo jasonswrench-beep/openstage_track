@@ -26,11 +26,12 @@ What you leave out follows the standard. A misspelled field is refused.
 | `unsupported` | Elements that the system lacks. The name of a group, such as `cmi.interactions`, covers everything in it. |
 | `ignoredChanges` | Changes that the system accepts and then doesn't make, such as `{ "element": "cmi.core.lesson_status", "from": ["passed"], "to": ["incomplete"] }`. Leave out `from` or `to` to cover every value. |
 | `callOrder` | `strict` refuses calls before the course starts and after it finishes. `lenient` accepts them. |
-| `scoreDecidesStatus` | `true`: the system sets passed or failed by comparing the score to the mastery score. |
-| `completeOnTerminate` | `true`: a lesson that finishes without a status counts as completed. |
+| `scoreDecidesStatus` | `true`: the system sets passed or failed by comparing the score to the mastery score. In SCORM 2004 this is the score to pass in the manifest. |
+| `completeOnTerminate` | `true`: a lesson that finishes without a status counts as completed. In SCORM 2004 it also counts as passed. |
 | `save` | When values are saved: `commit` (at each commit and at the end), `always` (at once) or `terminate` (only if the course finishes properly). |
 | `keepWithoutSuspend` | `true`: the learner's place survives even if the course didn't ask to be resumed. |
 
-Elements have the names that the course uses, with `n` for a number, as in `cmi.objectives.n.id`.
+Elements have the names that the course uses, with `n` for a number, as in `cmi.objectives.n.id`. SCORM 1.2 and SCORM 2004
+have different names, so list both if a profile is for both. A name that a standard doesn't have does nothing there.
 
 Please describe behavior rather than name a product, and base it on something you have seen the system do.

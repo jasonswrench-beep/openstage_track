@@ -3,7 +3,7 @@ name = "track-server"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "Local course server and SCORM 1.2 call log for OpenStage Track"
+description = "Local course server and SCORM call log for OpenStage Track"
 publish = false
 
 [dependencies]
