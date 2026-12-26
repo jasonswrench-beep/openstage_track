@@ -25,6 +25,7 @@ openstage-inspect = { path = "../crates/inspect" }
 openstage-open-course = { path = "../crates/open-course" }
 openstage-report = { path = "../crates/report" }
 openstage-scenario = { path = "../crates/scenario" }
+serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 

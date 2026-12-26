@@ -58,6 +58,11 @@ try {
   // Had end_course been obeyed without an answer, the log would have a closing line.
   await expect(lines).toHaveCount(8);
 
+  const replaced = await inside.evaluate(() =>
+    (["alert", "confirm", "prompt", "print", "open"] as const).filter((name) => !/\[native code\]/.test(Function.prototype.toString.call(window[name]))),
+  );
+  assert.deepEqual(replaced, [], "The course must get the browser's own functions.");
+
   const address = page.url();
   const opened = page.context().waitForEvent("page");
   await inside.evaluate(() => void window.open("index.html"));

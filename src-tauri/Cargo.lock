@@ -3254,6 +3254,7 @@ dependencies = [
  "openstage-open-course",
  "openstage-report",
  "openstage-scenario",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

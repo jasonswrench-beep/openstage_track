@@ -91,6 +91,10 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      # A release is made as small as possible, which takes most of the build. The program works the same without that.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -106,8 +110,8 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             src-tauri/target
-          key: program-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: program-${{ runner.os }}-
+          key: checked-program-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: checked-program-${{ runner.os }}-
       - name: Build the program
         run: npm run tauri build -- --no-bundle -- --locked
       - name: Keep what was compiled
