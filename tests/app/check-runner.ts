@@ -116,7 +116,7 @@ try {
   assert.match(readFileSync(page, "utf8"), /First launch and clean exit/);
   assert.equal(windows, "", "The runner must not show a window.");
   const seen = JSON.parse(report.scenarios[0].data["cmi.suspend_data"]);
-  assert.deepEqual(seen, { visible: "visible", animates: true, focused: true, confirmed: true, topInReach: false, storage: 0 });
+  assert.deepEqual(seen, { visible: "visible", animates: true, takesFocus: true, focused: true, confirmed: true, topInReach: false, storage: 0 });
   if (program) assert.deepEqual(timeless(report.scenarios), timeless(theirs), "The runner and the window must give the same results.");
 
   const popup = join(folder, "popup.json");

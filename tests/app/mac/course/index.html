@@ -7,6 +7,7 @@
   <body>
     <h1>Browser features</h1>
     <p>This lesson tries what courses expect of a browser, and reports it as suspend data. check.swift reads that.</p>
+    <label>Name <input /></label>
     <script>
       function findApi() {
         for (let page = window; ; page = page.parent) {
@@ -25,6 +26,11 @@
 
       const run = async () => {
         api.LMSInitialize("");
+
+        // WebKit refuses this at first in a frame from another address, which the course is to Track's page.
+        const field = document.querySelector("input");
+        field.focus();
+        note("focus", document.activeElement === field);
 
         // Another site in a frame, which a course may show. check.sh serves it.
         const elsewhere = new Promise((done) => addEventListener("message", ({ data }) => data === "elsewhere" && done(true)));
