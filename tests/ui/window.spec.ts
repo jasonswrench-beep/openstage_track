@@ -30,11 +30,11 @@ test("Tab reaches everything in reading order and leaves again", async ({ page }
   await page.goto("/?sample");
   await expect(page.getByRole("tree")).toBeVisible();
   const stops: string[] = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 11; i++) {
     await page.keyboard.press("Tab");
     stops.push(await page.evaluate(() => document.activeElement!.id || document.activeElement!.getAttribute("role")!));
   }
-  expect(stops).toEqual(["theme", "reset-panes", "show-shortcuts", "treeitem", "split-tree", "course", "split-data", "data", "split-log", "log"]);
+  expect(stops).toEqual(["open-package", "theme", "reset-panes", "show-shortcuts", "treeitem", "split-tree", "course", "split-data", "data", "split-log", "log"]);
   await page.keyboard.press("Shift+Tab");
   await expect(page.locator("#split-log")).toBeFocused();
 });

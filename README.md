@@ -2,12 +2,15 @@
 
 # OpenStage Track
 
-A free desktop app for course authors. It will run a course package the way a learning management system would, so you
+A free desktop app for course authors. It runs a course package the way a learning management system would, so you
 can see exactly what the package reports before it reaches a real one. Windows first, Apache 2.0, part of the OpenStage
 suite.
 
-**Where this stands:** the window is built, with its four panes, light and dark themes and keyboard operation. It can't
-open or play a package yet.
+**Where this stands:** Track opens a SCORM 1.2 package, lists its problems, plays its lessons, and shows every call and
+value. Scenarios, reports and the other standards are still to come.
+
+Choose **Open package**, then a lesson. Choosing the lesson again continues the same attempt, as a second visit would in
+an LMS. **Start over** begins a new attempt.
 
 ## Running it
 
@@ -18,24 +21,28 @@ On Windows, install [Node.js](https://nodejs.org) 22.18 or later and [Rust](http
 | --- | --- |
 | `npm run tauri dev` | Opens the app from source |
 | `npm run tauri build -- --no-bundle` | Builds `src-tauri/target/release/openstage-track.exe` |
+| `openstage-track.exe course.zip` | Opens the built app with a package |
 | `npm test` | Checks sizes, log text and colour contrast |
-| `npm run test:ui` | Checks the page in a browser: keyboard, themes, accessibility (first run `npx playwright install chromium`) |
+| `npm run test:ui` | Checks the page in a browser: keyboard, themes, accessibility, and every package in `test-packages` (needs Rust; first run `npx playwright install chromium`) |
 | `npm run test:app -- <path to the exe>` | Opens the built Windows app and checks its real window |
+| `npm run test:app:course -- <path to the exe>` | Plays a course in the built Windows app |
 
 To see the panes filled with invented content, run `npm run dev` and open <http://localhost:1432/?sample>.
 
-## Connecting the panes
+## How it fits together
 
-| Pane | Fill it with |
+| Part | What it does |
 | --- | --- |
-| Package | `showTree(body, nodes, onChoose)` in `src/tree.ts` |
-| Learner data | `showData(body, values)` in `src/datamodel.ts` |
-| Call log | `showLog(body)` in `src/calllog.ts`, which returns a function that adds lines |
-| Course | Not decided. It holds a placeholder |
+| `crates/inspect` | Checks a package and unpacks it safely |
+| `crates/track-server` | Serves the course on this computer only and records its calls |
+| `crates/open-course` | Joins those two. Both the window and the browser tests run it |
+| `src-tauri` | The window, the file dialog, and the few commands the page may use |
+| `src/course.ts` | Opens packages, plays lessons and fills the panes |
 
-`src/sample.ts` shows each one in use. Two things to settle when the course view is added:
+Two rules for the course view:
 
-- **Keyboard.** While the focus is inside a course, the window doesn't see key presses, so F6 will not leave the course
-  unless the player page passes it on. Tab must also be able to leave.
-- **Safety.** A course is not trusted. Its view gets no Tauri capability, its text is only ever shown as text, and the
-  content security policy in `src-tauri/tauri.conf.json` has to allow the local server's address and nothing wider.
+- **Keyboard.** While the focus is inside a course, the window sees no key presses. The player page passes on F6,
+  Shift+F6, F1 and Ctrl+1 to Ctrl+4, unless the course uses them itself.
+- **Safety.** A course is not trusted. It runs in a frame from another origin, so it can't reach Track's page or
+  commands, and `may_navigate` in `src-tauri/src/main.rs` stops it from replacing the window. Its text is only ever
+  shown as text.

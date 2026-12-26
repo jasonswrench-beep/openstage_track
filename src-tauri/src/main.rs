@@ -1,8 +1,113 @@
 // A release build on Windows opens no console window beside the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use openstage_open_course::{Opened, Track, Update};
+use tauri::webview::NewWindowResponse;
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewWindow, WebviewWindowBuilder,
+};
+use tauri_plugin_dialog::DialogExt;
+
+// Each command is explained at the method of `Track` that it calls. They are `async` so that the window stays responsive.
+
+/// Asks for a package file. Returns its name, or nothing if the person cancels.
+#[tauri::command(async)]
+fn choose_package(window: WebviewWindow, track: State<Track>) -> Result<Option<String>, String> {
+    let file = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Open a course package")
+        .add_filter("Course package", &["zip"])
+        .blocking_pick_file();
+    match file {
+        Some(file) => {
+            let path = file.into_path().map_err(|error| error.to_string())?;
+            Ok(Some(track.choose(path)))
+        }
+        None => Ok(None),
+    }
+}
+
+#[tauri::command(async)]
+fn chosen_package(track: State<Track>) -> Option<String> {
+    track.chosen()
+}
+
+#[tauri::command(async)]
+fn open_package(app: AppHandle, track: State<Track>) -> Result<Opened, String> {
+    let on_update = move || {
+        // Fails only while the window is closing.
+        let _ = app.emit_to("main", "course-changed", ());
+    };
+    track.open(on_update).map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn play(track: State<Track>, item: usize, new_attempt: bool) -> Result<String, String> {
+    track
+        .play(item, new_attempt)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+fn course_update(track: State<Track>, first: usize) -> Update {
+    track.update(first)
+}
+
+#[tauri::command(async)]
+fn end_course(track: State<Track>) {
+    track.end();
+}
+
+/// Whether the window may go to an address. A course sits in a frame, and without this it could replace the whole window.
+fn may_navigate(url: &Url) -> bool {
+    let own = match url.scheme() {
+        "tauri" => true,
+        "http" | "https" => match url.host_str() {
+            Some("tauri.localhost") => true,
+            Some("localhost") => tauri::is_dev(),
+            // WebView2 asks only about the window itself. Other systems also ask about the course's frame.
+            Some("127.0.0.1") => cfg!(not(windows)),
+            _ => false,
+        },
+        _ => false,
+    };
+    own || url.as_str() == "about:blank"
+}
+
 fn main() {
+    let track = Track::default();
+    // `openstage-track.exe course.zip` opens the package at the start.
+    if let Some(package) = std::env::args_os().nth(1) {
+        track.choose(package.into());
+    }
+
     tauri::Builder::default()
-        .run(tauri::generate_context!())
-        .expect("OpenStage Track could not open its window");
+        .plugin(tauri_plugin_dialog::init())
+        .manage(track)
+        .invoke_handler(tauri::generate_handler![
+            choose_package,
+            chosen_package,
+            open_package,
+            play,
+            course_update,
+            end_course
+        ])
+        .setup(|app| {
+            let config = &app.config().app.windows[0];
+            WebviewWindowBuilder::from_config(app, config)?
+                .on_navigation(may_navigate)
+                // Many courses open their lesson in a window of its own, which WebView2 refuses unless told otherwise.
+                .on_new_window(|_, _| NewWindowResponse::Allow)
+                .build()?;
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("OpenStage Track could not open its window")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.state::<Track>().close();
+            }
+        });
 }

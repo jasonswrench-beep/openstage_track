@@ -1,3 +1,4 @@
+import { setUpCourse } from "./course.ts";
 import { setUpPaneKeys, setUpSplitters } from "./panes.ts";
 import { setUpTheme } from "./theme.ts";
 
@@ -12,7 +13,7 @@ byId("reset-panes").addEventListener("click", () => {
 });
 
 // The order on screen, left to right and then down. Ctrl+1 to Ctrl+4 follow it.
-setUpPaneKeys(["pane-tree", "pane-course", "pane-data", "pane-log"].map((id) => byId(id)));
+const pressPaneKey = setUpPaneKeys(["pane-tree", "pane-course", "pane-data", "pane-log"].map((id) => byId(id)));
 
 const shortcuts = byId<HTMLDialogElement>("shortcuts");
 const showShortcuts = () => {
@@ -23,6 +24,11 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "F1") return;
   event.preventDefault();
   showShortcuts();
+});
+
+setUpCourse(byId, (press) => {
+  if (press.key === "F1") showShortcuts();
+  else pressPaneKey(press);
 });
 
 if (import.meta.env.DEV && new URLSearchParams(location.search).has("sample")) {

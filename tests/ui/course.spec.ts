@@ -1,0 +1,190 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import AxeBuilder from "@axe-core/playwright";
+import { test as base, expect, type Page } from "@playwright/test";
+import { Bridge, buildBridge } from "./bridge.ts";
+
+const packages = fileURLToPath(new URL("../../test-packages/scorm12", import.meta.url));
+
+type Text = string | { repeat: string; times: number };
+interface Expected {
+  sessions: Record<string, [string, ...Text[]][]>;
+  packages: {
+    package: string;
+    inspection: { code: string; file: string | null; line: number | null }[];
+    runtime: { code: string }[] | null;
+    launches?: { item: string; session: string | null }[];
+  }[];
+}
+const expected = JSON.parse(readFileSync(join(packages, "expected.json"), "utf8")) as Expected;
+
+const test = base.extend<{ bridge: Bridge }>({
+  bridge: async ({ page }, use) => {
+    const bridge = new Bridge();
+    await bridge.attach(page);
+    await use(bridge);
+    await bridge.stop();
+  },
+});
+
+test.beforeAll(async () => {
+  test.setTimeout(600_000);
+  await buildBridge();
+});
+
+const open = async (page: Page, bridge: Bridge, name: string) => {
+  bridge.choice = join(packages, name);
+  await page.getByRole("button", { name: "Open package" }).click();
+  await expect(page.locator("#announce")).toHaveText(new RegExp(`^${name.split("/").at(-1)} is open`));
+};
+const lessons = (page: Page) => page.getByRole("treeitem").filter({ hasNot: page.getByRole("treeitem") });
+const lines = (page: Page) => page.locator("#log tbody tr");
+const value = (page: Page, element: string) => page.locator("#data").getByRole("row", { name: element }).getByRole("cell");
+const focusedPane = (page: Page) => page.evaluate(() => document.activeElement?.closest(".pane")?.querySelector("h2")?.textContent);
+
+test("every test package shows exactly the expected problems, and its courses play as expected", async ({ page, bridge }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  for (const { package: name, inspection, runtime, launches } of expected.packages) {
+    await test.step(name, async () => {
+      await open(page, bridge, name);
+      await expect(page.locator("#problems-heading")).toHaveText(`Problems (${inspection.length})`);
+      const wheres = await page.locator("#problems .where").allTextContents();
+      expect(wheres).toHaveLength(inspection.length);
+      for (const { code, file, line } of inspection) {
+        const where = wheres.find((text) => text.endsWith(`(${code})`));
+        expect(where).toBeDefined();
+        if (file && line) expect(where).toBe(`${file}, line ${line} (${code})`);
+      }
+      if (runtime === null || !launches) return;
+
+      await expect(lessons(page)).toHaveCount(launches.length);
+      for (const [at, { session }] of launches.entries()) {
+        const before = await lines(page).count();
+        await lessons(page).nth(at).click();
+        const calls = session === null ? [] : expected.sessions[session];
+        // One line for opening the course, then one for each call.
+        await expect(lines(page)).toHaveCount(before + 1 + calls.length);
+        await expect(page.frameLocator("#course iframe").frameLocator("iframe").locator("body")).toBeVisible();
+        const rows = await lines(page).evaluateAll((all) => all.map((row) => [...row.querySelectorAll("td")].map((cell) => cell.firstChild?.textContent ?? "")));
+        const made = rows.slice(before + 1).map((cells) => [cells[2], cells[3]]);
+        const spell = (text: Text) => JSON.stringify(typeof text === "string" ? text : text.repeat.repeat(text.times));
+        expect(made).toEqual(calls.map(([call, ...given]) => [call, given.map(spell).join(", ")]));
+        await page.getByRole("button", { name: "Close course" }).click();
+        await expect(lines(page).last()).toContainText("Course closed");
+      }
+      const warnings = await page.locator("#log .warning").allTextContents();
+      expect(warnings.map((text) => /\(([\w-]+)\)$/.exec(text)?.[1])).toEqual(runtime.map(({ code }) => code));
+    });
+  }
+});
+
+test("a lesson plays, resumes, starts over and closes", async ({ page, bridge }) => {
+  await page.goto("/");
+  await open(page, bridge, "good/single-sco.zip");
+  const log = page.locator("#log");
+  // Each time: one line for opening, seven calls, and one line for closing.
+  await lessons(page).first().click();
+  await expect(lines(page)).toHaveCount(8);
+  await expect(value(page, "cmi.core.score.raw")).toHaveText("90");
+  await expect(value(page, "cmi.core.lesson_status")).toHaveText("completed");
+  await expect(value(page, "cmi.core.total_time")).toHaveText("0000:00:00.00");
+
+  await lessons(page).first().click();
+  await expect(lines(page)).toHaveCount(17);
+  await expect(log.getByText("Opened ITEM-1, attempt 1")).toHaveCount(2);
+  await expect(value(page, "cmi.core.total_time")).toHaveText("0000:01:00.00");
+
+  await page.getByRole("button", { name: "Start over" }).click();
+  await expect(lines(page)).toHaveCount(26);
+  await expect(log).toContainText("Opened ITEM-1, attempt 2");
+  await expect(value(page, "cmi.core.total_time")).toHaveText("0000:00:00.00");
+
+  await page.getByRole("button", { name: "Close course" }).click();
+  await expect(lines(page)).toHaveCount(27);
+  await expect(page.locator("#course iframe")).toHaveCount(0);
+  await expect(log.getByText("Course closed", { exact: true })).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Start over" })).toBeHidden();
+  expect(await focusedPane(page)).toBe("Course");
+});
+
+test("everything works by keyboard, also from inside the course", async ({ page, bridge }) => {
+  await page.goto("/");
+  bridge.choice = join(packages, "good/single-sco.zip");
+  await page.keyboard.press("Control+o");
+  await expect(page.getByRole("tree")).toBeVisible();
+  await page.keyboard.press("Control+1");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(lines(page)).toHaveCount(8);
+  expect(await focusedPane(page)).toBe("Package");
+
+  const inside = page.frameLocator("#course iframe").frameLocator("iframe").locator("body");
+  await page.keyboard.press("Control+2");
+  await expect(page.locator("#course iframe")).toBeFocused();
+  await inside.evaluate((body) => {
+    body.tabIndex = 0;
+    body.focus();
+  });
+  await page.keyboard.press("F6");
+  await expect.poll(() => focusedPane(page)).toBe("Learner data");
+  await inside.focus();
+  await page.keyboard.press("Shift+F6");
+  await expect.poll(() => focusedPane(page)).toBe("Package");
+  await inside.focus();
+  await page.keyboard.press("Control+4");
+  await expect.poll(() => focusedPane(page)).toBe("Call log");
+  await inside.focus();
+  await page.keyboard.press("F1");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+});
+
+test("another package replaces the first, and cancelling or failing keeps it", async ({ page, bridge }) => {
+  await page.goto("/");
+  await open(page, bridge, "good/single-sco.zip");
+  await lessons(page).first().click();
+  await expect(lines(page)).toHaveCount(8);
+
+  bridge.choice = null;
+  await page.getByRole("button", { name: "Open package" }).click();
+  await expect(page.getByRole("button", { name: "Open package" })).toBeEnabled();
+  bridge.choice = join(packages, "no-such-file.zip");
+  await page.getByRole("button", { name: "Open package" }).click();
+  await expect(page.locator("#notice")).toContainText("The package could not be opened");
+  await expect(lines(page)).toHaveCount(8);
+
+  await open(page, bridge, "broken/zip-unsafe-path.zip");
+  await expect(page.locator("#notice")).toBeEmpty();
+  await expect(page.locator("#tree")).toContainText("can't be played");
+  await expect(page.locator("#course iframe")).toHaveCount(0);
+  await expect(page.locator("#log")).toContainText("No calls yet");
+  await page.keyboard.press("Control+1");
+  await expect(page.locator("#tree")).toBeFocused();
+});
+
+test("a course can ask a question and open a window of its own that finds the course's API", async ({ page, bridge }) => {
+  await page.goto("/");
+  await open(page, bridge, "good/single-sco.zip");
+  await lessons(page).first().click();
+  await expect(lines(page)).toHaveCount(8);
+  const inside = page.frameLocator("#course iframe").frameLocator("iframe").locator("body");
+  page.once("dialog", (dialog) => void dialog.accept());
+  expect(await inside.evaluate(() => confirm("Carry on where you left off?"))).toBe(true);
+  const opened = page.waitForEvent("popup");
+  await inside.evaluate(() => void window.open("index.html"));
+  expect(await (await opened).evaluate(() => typeof (window.opener.parent as any).API)).toBe("object");
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`no accessibility problems are found while a course plays: ${colorScheme}`, async ({ page, bridge }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/");
+    await open(page, bridge, "broken/file-missing.zip");
+    await lessons(page).first().click();
+    await expect(lines(page)).toHaveCount(8);
+    // The course's own accessibility is not Track's to check. The disabled rule is explained in window.spec.ts.
+    const found = await new AxeBuilder({ page }).exclude("#course iframe").disableRules(["label-content-name-mismatch"]).analyze();
+    expect(found.violations).toEqual([]);
+  });
+}

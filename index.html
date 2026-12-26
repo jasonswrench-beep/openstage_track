@@ -10,6 +10,7 @@
     <header class="top">
       <img class="logo" src="/src/logo.svg" alt="" width="32" height="32" />
       <h1>OpenStage Track</h1>
+      <button type="button" id="open-package" aria-keyshortcuts="Control+O">Open package</button>
       <label class="theme" for="theme">Theme
         <select id="theme">
           <option value="system">Match system</option>
@@ -20,6 +21,8 @@
       <button type="button" id="reset-panes">Reset panes</button>
       <button type="button" id="show-shortcuts" aria-keyshortcuts="F1">Keyboard shortcuts</button>
     </header>
+
+    <p id="notice" role="alert"></p>
 
     <section class="scenario" aria-label="Scenario">
       <label for="scenario">Scenario</label>
@@ -35,14 +38,20 @@
       <section class="pane" id="pane-tree" aria-labelledby="tree-heading">
         <h2 id="tree-heading">Package</h2>
         <div class="pane-body" id="tree" tabindex="0" role="group" aria-labelledby="tree-heading">
-          <p class="empty">No package is open. Its files and lessons will be listed here.</p>
+          <p class="empty">No package is open. Its lessons and any problems will be listed here.</p>
         </div>
+        <h3 id="problems-heading" hidden>Problems</h3>
+        <div class="pane-body" id="problems" tabindex="0" role="group" aria-labelledby="problems-heading" hidden></div>
       </section>
 
       <div class="splitter" id="split-tree" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Package pane width" aria-controls="pane-tree"></div>
 
       <section class="pane" id="pane-course" aria-labelledby="course-heading">
-        <h2 id="course-heading">Course</h2>
+        <div class="pane-head">
+          <h2 id="course-heading">Course</h2>
+          <button type="button" id="start-over" hidden>Start over</button>
+          <button type="button" id="close-course" hidden>Close course</button>
+        </div>
         <div class="pane-body" id="course" tabindex="0" role="group" aria-labelledby="course-heading">
           <p class="empty">No course is playing. It will run here as it would in a learning management system.</p>
         </div>
@@ -75,11 +84,13 @@
         <table>
           <thead><tr><th scope="col">Keys</th><th scope="col">What they do</th></tr></thead>
           <tbody>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>O</kbd></td><td>Open a package</td></tr>
             <tr><td><kbd>F6</kbd></td><td>Next pane</td></tr>
             <tr><td><kbd>Shift</kbd> + <kbd>F6</kbd></td><td>Previous pane</td></tr>
             <tr><td><kbd>Ctrl</kbd> + <kbd>1</kbd> to <kbd>4</kbd></td><td>Package, Course, Learner data, Call log</td></tr>
             <tr><td><kbd>Tab</kbd></td><td>Next control, including the bars between panes</td></tr>
             <tr><td>Arrow keys</td><td>On a bar, resize the panes. In a pane, scroll or move through the package.</td></tr>
+            <tr><td><kbd>Enter</kbd></td><td>On a lesson in the package, play it</td></tr>
             <tr><td><kbd>Home</kbd>, <kbd>End</kbd></td><td>On a bar, smallest and largest size</td></tr>
             <tr><td><kbd>Ctrl</kbd> + <kbd>+</kbd> or <kbd>-</kbd></td><td>Larger or smaller text</td></tr>
             <tr><td><kbd>F1</kbd></td><td>This list</td></tr>

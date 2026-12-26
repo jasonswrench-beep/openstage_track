@@ -22,9 +22,9 @@ export function fillWithSample(byId: (id: string) => HTMLElement): void {
     },
   );
 
-  const call = { kind: "call", diagnostic: "", errorCode: "0", returned: "true", warnings: [] } as const;
+  const call = { kind: "call", diagnostic: "", errorCode: "0", returned: "true", warnings: [], notes: [] } as const;
   showLog(byId("log"))([
-    { index: 0, kind: "launched", time: "2026-01-05T09:00:00.000Z", entry: "ab-initio" },
+    { index: 0, kind: "launched", time: "2026-01-05T09:00:00.000Z", sco: "intro", attempt: 1, entry: "ab-initio" },
     { ...call, index: 1, time: "2026-01-05T09:00:00.120Z", function: "LMSInitialize", arguments: [""] },
     { ...call, index: 2, time: "2026-01-05T09:00:04.310Z", function: "LMSSetValue", arguments: ["cmi.core.lesson_location", "<b>page-2</b>"] },
     {

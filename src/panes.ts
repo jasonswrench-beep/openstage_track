@@ -57,26 +57,39 @@ export function setUpSplitters(workspace: HTMLElement): () => void {
   };
 }
 
-/** F6 and Shift+F6 move between panes, and Ctrl+1 to Ctrl+4 go straight to one. */
-export function setUpPaneKeys(panes: HTMLElement[]): void {
+/** A key press in this page, or one that the player page passed on from the course. */
+export type KeyPress = Pick<KeyboardEvent, "key" | "shiftKey" | "ctrlKey">;
+
+/**
+ * F6 and Shift+F6 move between panes, and Ctrl+1 to Ctrl+4 go straight to one. Returns a function that acts on a key
+ * press and says whether it did anything.
+ */
+export function setUpPaneKeys(panes: HTMLElement[]): (press: KeyPress) => boolean {
   const focusPane = (pane: HTMLElement) => {
-    // A filled package tree takes the focus on its current item; an ordinary pane takes it itself.
-    const target = pane.querySelector<HTMLElement>('.pane-body[tabindex="0"], [role="treeitem"][tabindex="0"]');
+    // A filled package tree takes the focus on its current item, and a playing course in its frame; an ordinary pane
+    // takes it itself.
+    const target = pane.querySelector<HTMLElement>('.pane-body[tabindex="0"], [role="treeitem"][tabindex="0"], iframe');
     target?.focus();
   };
 
-  document.addEventListener("keydown", (event) => {
-    if (document.querySelector("dialog[open]") || event.altKey || event.metaKey) return;
-    const plainCtrl = event.ctrlKey && !event.shiftKey;
-    if (event.key === "F6" && !event.ctrlKey) {
-      event.preventDefault();
+  const act = ({ key, shiftKey, ctrlKey }: KeyPress): boolean => {
+    if (document.querySelector("dialog[open]")) return false;
+    if (key === "F6" && !ctrlKey) {
       const current = panes.findIndex((pane) => pane.contains(document.activeElement));
-      const step = event.shiftKey ? -1 : 1;
-      const next = current < 0 ? (event.shiftKey ? panes.length - 1 : 0) : (current + step + panes.length) % panes.length;
+      const step = shiftKey ? -1 : 1;
+      const next = current < 0 ? (shiftKey ? panes.length - 1 : 0) : (current + step + panes.length) % panes.length;
       focusPane(panes[next]);
-    } else if (plainCtrl && /^[1-9]$/.test(event.key) && Number(event.key) <= panes.length) {
-      event.preventDefault();
-      focusPane(panes[Number(event.key) - 1]);
+      return true;
     }
+    if (ctrlKey && !shiftKey && /^[1-9]$/.test(key) && Number(key) <= panes.length) {
+      focusPane(panes[Number(key) - 1]);
+      return true;
+    }
+    return false;
+  };
+
+  document.addEventListener("keydown", (event) => {
+    if (!event.altKey && !event.metaKey && act(event)) event.preventDefault();
   });
+  return act;
 }

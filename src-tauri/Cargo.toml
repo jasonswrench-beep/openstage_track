@@ -10,7 +10,9 @@ publish = false
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+openstage-open-course = { path = "../crates/open-course" }
 tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
 
 [profile.release]
 lto = "thin"
