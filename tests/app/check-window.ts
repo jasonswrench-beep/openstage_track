@@ -36,7 +36,8 @@ async function connect() {
   let reason: unknown;
   for (let tries = 0; tries < 60 && !ended; tries++) {
     try {
-      return await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
+      // Without its defaults, or Playwright would hold the page to the light theme whatever the window does.
+      return await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`, { noDefaults: true });
     } catch (error) {
       reason = error;
       await new Promise((done) => setTimeout(done, 500));
@@ -45,13 +46,13 @@ async function connect() {
   throw new Error(ended ? "The program closed before its window opened." : "The program's window could not be reached within 30 seconds.", { cause: reason });
 }
 
+const errors: string[] = [];
 try {
   const browser = await connect();
   const context = browser.contexts()[0];
   const page = context.pages()[0] ?? (await context.waitForEvent("page"));
   await page.locator("html[data-theme]").waitFor();
 
-  const errors: string[] = [];
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   page.on("pageerror", (error) => errors.push(error.message));
 
@@ -81,6 +82,9 @@ try {
   assert.deepEqual(errors, []);
   console.log("The window opened with four panes. Both themes and the keyboard work.");
   await browser.close();
+} catch (error) {
+  if (errors.length) console.error("Errors in the page:", errors);
+  throw error;
 } finally {
   app.kill();
 }
