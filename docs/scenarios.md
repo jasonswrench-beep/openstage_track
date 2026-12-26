@@ -36,7 +36,7 @@ A misspelled field is refused with a message that names the step.
 | `id`, `name` | Required. Two files can't have the same `id`, and neither can one share it with a built-in scenario. |
 | `description` | Shown in the scenario bar. |
 | `learner` | `{ "id": "...", "name": "Last, First" }`, as the LMS tells the course. |
-| `course` | What the LMS says in place of the package: `masteryScore`, `timeLimitSeconds`, `timeLimitAction`, `launchData`, `mode` (`normal`, `browse` or `review`), `credit` (true or false). |
+| `course` | What the LMS says in place of the package: `masteryScore`, `timeLimitSeconds`, `timeLimitAction`, `launchData`, `mode` (`normal`, `browse` or `review`), `credit` (true or false). See [below](#cmi5-and-xapi) for cmi5 and xAPI. |
 | `steps` | What happens, in order. Every run starts with no saved data. |
 
 ## Steps
@@ -90,8 +90,30 @@ Use the neutral names below and the scenario works for every standard. The stand
 
 - Elements: `completion`, `success`, `score`, `masteryScore`, `progress`, `completionThreshold`, `location`,
   `suspendData`, `entry`, `exit`, `learnerName`, `learnerId`, `sessionTime`, `totalTime`, `timeLimit`, `timeLimitAction`
-  - `score` and `masteryScore` are in the standard's own scale: 0 to 100 in SCORM 1.2, and -1 to 1 in SCORM 2004.
+  - `score` and `masteryScore` are in the standard's own scale: 0 to 100 in SCORM 1.2, -1 to 1 in SCORM 2004 and
+    xAPI, and 0 to 1 in cmi5.
 - Functions: `initialize`, `terminate`, `getValue`, `setValue`, `commit`
+
+## cmi5 and xAPI
+
+These courses send statements instead of making calls, so some words mean something else and others nothing at all.
+Checks that use the latter are skipped.
+
+| In a scenario | cmi5 | xAPI |
+| --- | --- | --- |
+| `completion` | `completed`, or else `incomplete` | The last `completion` in a statement's result |
+| `success` | `passed`, `failed` or `unknown` | The last `success` in a statement's result |
+| `score`, `progress` | From the last statement that had one | The same |
+| `masteryScore` | From the course structure, or `course` in the scenario | None |
+| `suspendData` | Every document that the course saved as state | The same |
+| `initialize` | An `initialized` statement | The first request that the store accepts |
+| `terminate`, `finish-missing` | A `terminated` statement | None |
+
+`called` with `getValue`, `setValue` or `commit` is always skipped. From `course` in the scenario, cmi5 gets `masteryScore`,
+`mode`, and `launchData` as its launch parameters; xAPI has no place for any of them. A scenario with a time limit can't
+run on these courses, nor one with a mastery score on xAPI.
+
+A cmi5 course that asks for a window of its own stays in Track's window during a scenario, so that Track can click in it.
 
 ## What Track can't repeat
 

@@ -3,15 +3,15 @@
 
 #[cfg(target_os = "macos")]
 mod mac;
+mod navigation;
 
 use std::path::Path;
 
+use navigation::may_navigate;
 use openstage_open_course::{Added, Library, Opened, RunStatus, Statements, Track, Update};
 use openstage_scenario::RunResult;
 use tauri::webview::NewWindowResponse;
-use tauri::{
-    AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewWindow, WebviewWindowBuilder,
-};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 
 // Each command is explained at the method of `Track` that it calls. They are `async` so that the window stays responsive.
@@ -203,22 +203,6 @@ fn save_report(window: WebviewWindow, track: State<Track>) -> Result<Option<Stri
         .map_err(|error| error.to_string())?;
     let name = path.file_name().unwrap_or(path.as_os_str());
     Ok(Some(name.to_string_lossy().into_owned()))
-}
-
-/// Whether the window may go to an address. A course sits in a frame, and without this it could replace the whole window.
-fn may_navigate(url: &Url) -> bool {
-    let own = match url.scheme() {
-        "tauri" => true,
-        "http" | "https" => match url.host_str() {
-            Some("tauri.localhost") => true,
-            Some("localhost") => tauri::is_dev(),
-            // WebView2 asks only about the window itself, and so does mac.rs. Linux also asks about the course's frame.
-            Some("127.0.0.1") => cfg!(target_os = "linux"),
-            _ => false,
-        },
-        _ => false,
-    };
-    own || url.as_str() == "about:blank"
 }
 
 fn main() {

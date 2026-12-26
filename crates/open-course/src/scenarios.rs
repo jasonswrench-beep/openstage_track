@@ -5,13 +5,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
+use openstage_inspect::Report;
 use openstage_scenario::{
     Host, Lesson, Named, Plan, RunResult, Scenario, SessionStep, Step, run_profiles,
 };
 use serde::Serialize;
 use track_server::{Profile, TrackServer};
 
-use crate::{Listener, Track, lock, next_source, nothing_open};
+use crate::{Listener, Player, Track, lock, next_source, nothing_open};
 
 /// Where the latest scenario run is.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -183,19 +184,7 @@ impl Track {
         package.runs.make_way().map_err(|error| error.to_string())?;
         let player = package.player.as_ref();
         let player = player.ok_or_else(|| nothing_open().to_string())?;
-        let lesson = player.lesson(&package.report, item);
-        let lesson = lesson.ok_or_else(|| nothing_open().to_string())?;
-        if matches!(&lesson, Lesson::Sco(sco) if sco.asset) {
-            return Err(
-                "this page never talks to an LMS, so a scenario has nothing to check".into(),
-            );
-        }
-        if !lesson.has_profiles() && profiles.iter().any(|profile| profile.id != "standard") {
-            return Err(format!(
-                "LMS profiles are about SCORM calls, so in {} only \"standard\" can be chosen",
-                lesson.words().standard
-            ));
-        }
+        let lesson = lesson_for(player, &package.report, item, &profiles)?;
         let scenario = if replay {
             let recordings = lock(&package.runs.recordings);
             let recording = recordings.get(&(item, scenario.to_string())).cloned();
@@ -252,6 +241,19 @@ impl Track {
             .map_err(|error| error.to_string())?;
         package.runs.thread = Some(thread);
         Ok(())
+    }
+
+    /// Whether [`run_scenario`](Self::run_scenario) would take this, or why not.
+    pub fn can_run(&self, item: usize, scenario: &str, profiles: &[String]) -> Result<(), String> {
+        let profiles = profiles.iter().map(|id| self.profile(id));
+        let profiles: Vec<Profile> = profiles.collect::<Result<_, _>>()?;
+        let scenario = self.scenario(scenario)?;
+        let open = lock(&self.open);
+        let package = open.as_ref().ok_or_else(|| nothing_open().to_string())?;
+        let player = package.player.as_ref();
+        let player = player.ok_or_else(|| nothing_open().to_string())?;
+        let lesson = lesson_for(player, &package.report, item, &profiles)?;
+        lesson.refuses(&scenario.course).map_or(Ok(()), Err)
     }
 
     pub fn scenario_status(&self) -> RunStatus {
@@ -335,6 +337,27 @@ impl Track {
         let open = lock(&self.open);
         open.as_ref()?.runs.latest.clone()
     }
+}
+
+/// The lesson to run a scenario on, if that makes sense with these profiles.
+fn lesson_for(
+    player: &Player,
+    report: &Report,
+    item: usize,
+    profiles: &[Profile],
+) -> Result<Lesson, String> {
+    let lesson = player.lesson(report, item);
+    let lesson = lesson.ok_or_else(|| nothing_open().to_string())?;
+    if matches!(&lesson, Lesson::Sco(sco) if sco.asset) {
+        return Err("this page never talks to an LMS, so a scenario has nothing to check".into());
+    }
+    if !lesson.has_profiles() && profiles.iter().any(|profile| profile.id != "standard") {
+        return Err(format!(
+            "LMS profiles are about SCORM calls, so in {} only \"standard\" can be chosen",
+            lesson.words().standard
+        ));
+    }
+    Ok(lesson)
 }
 
 impl Progress {

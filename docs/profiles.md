@@ -5,6 +5,8 @@ kind of system. It holds only data, so anyone can write one. Choose **Add file**
 built-in ones are in [`crates/scenario/profiles`](../crates/scenario/profiles), and
 more are in the [profile library](../profiles).
 
+Profiles are about how a system answers SCORM calls, so they don't apply to cmi5 and xAPI courses.
+
 ```json
 {
   "id": "small-suspend-data",

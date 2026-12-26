@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base, expect, type Page } from "@playwright/test";
+import { steady } from "../app/steady.ts";
 import { Bridge, buildBridge } from "./bridge.ts";
 
 const packages = fileURLToPath(new URL("../../test-packages", import.meta.url));
@@ -60,15 +61,6 @@ async function addScenario(page: Page, bridge: Bridge, folder: string, scenario:
   await page.getByRole("button", { name: "Add file" }).click();
   await expect(page.getByRole("combobox", { name: "Scenario" })).toHaveValue(scenario.id);
 }
-
-/** What must be the same in two runs: everything but clock times, server addresses and identifiers made for each launch. */
-const steady = (value: unknown): unknown =>
-  JSON.parse(
-    JSON.stringify(value, (key, inner) => (["time", "created"].includes(key) ? undefined : inner))
-      .replaceAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "ID")
-      .replaceAll(/127\.0\.0\.1:\d+\/[0-9a-f]{32}/g, "SERVER")
-      .replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "TIME"),
-  );
 
 for (const standard of STANDARDS) {
   test(`every good ${standard} package plays, passes a scenario twice with the same results, and reports clean`, async ({ page, bridge, folder }) => {

@@ -37,6 +37,11 @@ You can write your own [scenarios](docs/scenarios.md) and [LMS profiles](docs/pr
 and what each lesson you played reported. The web page and the PDF are made for screen readers. The JSON is for other
 programs.
 
+## Without a window
+
+`openstage-track-cli course.zip --report report.html` runs scenarios and writes the same report without opening a window,
+for builds and other programs. [How to call it](docs/command-line.md).
+
 ## Running it
 
 On Windows, install [Node.js](https://nodejs.org) 22.18 or later and [Rust](https://rustup.rs), then double-click
@@ -49,11 +54,14 @@ On Windows, install [Node.js](https://nodejs.org) 22.18 or later and [Rust](http
 | `npm run tauri build -- --no-bundle` | Builds `src-tauri/target/release/openstage-track.exe` |
 | `npm run tauri build -- --bundles app` | On a Mac, builds `OpenStage Track.app` under `src-tauri/target/release/bundle` |
 | `openstage-track.exe course.zip` | Opens the built app with a package |
+| `openstage-track-cli.exe course.zip --report report.html` | Tests a package without opening a window |
 | `npm test` | Checks sizes, log text and colour contrast |
 | `npm run test:ui` | Checks the page in a browser: keyboard, themes, accessibility, and every package in `test-packages` (needs Rust; first run `npx playwright install chromium`) |
 | `npm run test:app -- <path to the exe>` | Opens the built Windows app and checks its real window |
 | `npm run test:app:course -- <path to the exe>` | Plays a course in the built Windows app |
 | `tests/app/mac/check.sh <path to the app>` | Opens the built Mac app, plays courses in it and runs a scenario |
+| `npm run test:app:runner -- <path to the cli exe> <path to the exe>` | Checks that the command-line runner and the window give the same results |
+| `npm run test:app:standards -- <path to the exe> <path to the cli exe>` | Plays a course of every standard in both, and compares the results |
 
 To see the panes filled with invented content, run `npm run dev` and open <http://localhost:1432/?sample>.
 
@@ -76,6 +84,7 @@ GitHub builds one app for Apple and Intel Macs and keeps it with each run of the
 | `crates/open-course` | Joins those. Both the window and the browser tests run it |
 | `profiles` | LMS profiles that people contributed. Track includes every file in it |
 | `src-tauri` | The window, the file dialog, and the few commands the page may use. `src/mac.rs` adds what a Mac's web view lacks |
+| `src-tauri/src/cli.rs` | The command-line runner, a second program that plays courses in a hidden window |
 | `src/course.ts` | Opens packages, plays lessons and fills the panes |
 | `src/statements.ts` | Lists, filters and exports statements |
 

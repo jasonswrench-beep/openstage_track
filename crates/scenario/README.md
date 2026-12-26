@@ -1,7 +1,7 @@
 # openstage-scenario
 
-Plays learner sessions against a course and checks what it reported. The window uses it through
-[`crates/open-course`](../open-course), and a command-line runner can use it without a window.
+Plays learner sessions against a course and checks what it reported. The window and the
+command-line runner use it through [`crates/open-course`](../open-course).
 
 - [Scenario files](../../docs/scenarios.md) and [LMS profile files](../../docs/profiles.md) explain the formats.
 - `run` plays one scenario in one kind of LMS. `run_profiles` plays it in several, and repeats for the others what a
