@@ -9,8 +9,8 @@ use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField};
 use objc2_foundation::{ns_string, NSPoint, NSRect, NSSize, NSString};
 use objc2_web_kit::{
     WKFrameInfo, WKMediaCaptureType, WKNavigationAction, WKNavigationActionPolicy,
-    WKNavigationDelegate, WKPermissionDecision, WKSecurityOrigin, WKUIDelegate, WKWebView,
-    WKWebViewConfiguration, WKWindowFeatures,
+    WKNavigationDelegate, WKPermissionDecision, WKSecurityOrigin, WKUIDelegate,
+    WKUserContentController, WKWebView, WKWebViewConfiguration, WKWindowFeatures,
 };
 use tauri::webview::PlatformWebview;
 use tauri::Url;
@@ -112,6 +112,10 @@ define_class!(
         }
 
         /// Tauri makes the window. This makes message boxes and `close()` work in it too.
+        ///
+        /// The window starts with a copy of the main view's settings, and so with the scripts that Tauri gives to its
+        /// own pages. One of them turns `confirm` into a request to Tauri, and answering a request from a view that
+        /// Tauri didn't make crashes the program. A course must not have those scripts anyway.
         #[unsafe(method_id(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
         fn open_window(
             &self,
@@ -120,6 +124,9 @@ define_class!(
             action: &WKNavigationAction,
             features: &WKWindowFeatures,
         ) -> Option<Retained<WKWebView>> {
+            unsafe {
+                configuration.setUserContentController(&WKUserContentController::new(self.mtm()));
+            }
             let opened: Option<Retained<WKWebView>> = unsafe {
                 msg_send![
                     &*self.ivars().tauri,
