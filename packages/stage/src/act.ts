@@ -46,7 +46,28 @@ export async function act(course: Window, action: Action, patience = PATIENCE): 
 
 const windowOf = (element: Element) => element.ownerDocument.defaultView as Window & typeof globalThis;
 
-function click(element: HTMLElement, [across, down]: [number, number]): void {
+/** How long to wait for an event to arrive in the course, whose scripts may keep its page busy. */
+const BUSY = 5_000;
+
+/**
+ * Sends an event to the course from a timer of its own page, and says whether the course let it through.
+ *
+ * WebKit completes an address like "next.html" from the page whose script started it all. If this page sent the event
+ * itself, a course that opens a window or another page on a click would look for it in the wrong folder.
+ */
+async function send(element: Element, event: Event): Promise<boolean> {
+  const page = windowOf(element);
+  let done = page === null;
+  if (page) {
+    page.setTimeout(element.dispatchEvent.bind(element, event));
+    page.setTimeout(() => (done = true));
+  }
+  // The timers never come if an earlier event has made the course leave this page.
+  for (const end = Date.now() + BUSY; !done && Date.now() < end && element.ownerDocument.defaultView === page; ) await sleep(1);
+  return !event.defaultPrevented;
+}
+
+async function click(element: HTMLElement, [across, down]: [number, number]): Promise<void> {
   element.scrollIntoView({ block: "nearest", inline: "nearest" });
   const page = windowOf(element);
   const box = element.getBoundingClientRect();
@@ -61,20 +82,20 @@ function click(element: HTMLElement, [across, down]: [number, number]): void {
     pointerType: "mouse",
     isPrimary: true,
   };
-  element.dispatchEvent(new page.PointerEvent("pointerdown", { ...init, buttons: 1 }));
-  if (element.dispatchEvent(new page.MouseEvent("mousedown", { ...init, buttons: 1, detail: 1 }))) element.focus({ preventScroll: true });
-  element.dispatchEvent(new page.PointerEvent("pointerup", init));
-  element.dispatchEvent(new page.MouseEvent("mouseup", { ...init, detail: 1 }));
-  element.dispatchEvent(new page.MouseEvent("click", { ...init, detail: 1 }));
+  await send(element, new page.PointerEvent("pointerdown", { ...init, buttons: 1 }));
+  if (await send(element, new page.MouseEvent("mousedown", { ...init, buttons: 1, detail: 1 }))) element.focus({ preventScroll: true });
+  await send(element, new page.PointerEvent("pointerup", init));
+  await send(element, new page.MouseEvent("mouseup", { ...init, detail: 1 }));
+  await send(element, new page.MouseEvent("click", { ...init, detail: 1 }));
 }
 
-function tellChanged(element: HTMLElement): void {
+async function tellChanged(element: HTMLElement): Promise<void> {
   const page = windowOf(element);
-  element.dispatchEvent(new page.Event("input", { bubbles: true, composed: true }));
-  element.dispatchEvent(new page.Event("change", { bubbles: true }));
+  await send(element, new page.Event("input", { bubbles: true, composed: true }));
+  await send(element, new page.Event("change", { bubbles: true }));
 }
 
-function type(element: HTMLElement, text: string): void {
+async function type(element: HTMLElement, text: string): Promise<void> {
   element.focus();
   if (element.isContentEditable) {
     element.textContent = text;
@@ -86,10 +107,10 @@ function type(element: HTMLElement, text: string): void {
     if (!setter || !(element instanceof kind)) throw new Error("This part of the course does not take text.");
     setter.call(element, text);
   }
-  tellChanged(element);
+  await tellChanged(element);
 }
 
-function choose(element: HTMLElement, wanted: string): void {
+async function choose(element: HTMLElement, wanted: string): Promise<void> {
   if (element.localName !== "select") throw new Error("This part of the course is not a drop-down list.");
   const list = element as HTMLSelectElement;
   const options = [...list.options];
@@ -97,10 +118,10 @@ function choose(element: HTMLElement, wanted: string): void {
   if (!option) throw new Error(`The list has no option "${wanted}".`);
   list.focus();
   list.selectedIndex = option.index;
-  tellChanged(list);
+  await tellChanged(list);
 }
 
-function press(course: Window, key: string, target?: HTMLElement): void {
+async function press(course: Window, key: string, target?: HTMLElement): Promise<void> {
   let element: Element | null | undefined = target;
   if (!element) {
     // The focus sits in a frame inside a frame, so follow it down.
@@ -115,6 +136,6 @@ function press(course: Window, key: string, target?: HTMLElement): void {
   target?.focus();
   const page = windowOf(element);
   for (const kind of ["keydown", "keyup"]) {
-    element.dispatchEvent(new page.KeyboardEvent(kind, { key, code: key, bubbles: true, cancelable: true, composed: true }));
+    await send(element, new page.KeyboardEvent(kind, { key, code: key, bubbles: true, cancelable: true, composed: true }));
   }
 }

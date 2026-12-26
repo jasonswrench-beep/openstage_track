@@ -124,7 +124,18 @@
     }
   }
   var windowOf = (element) => element.ownerDocument.defaultView;
-  function click(element, [across, down]) {
+  var BUSY = 5e3;
+  async function send(element, event) {
+    const page = windowOf(element);
+    let done = page === null;
+    if (page) {
+      page.setTimeout(element.dispatchEvent.bind(element, event));
+      page.setTimeout(() => done = true);
+    }
+    for (const end = Date.now() + BUSY; !done && Date.now() < end && element.ownerDocument.defaultView === page; ) await sleep(1);
+    return !event.defaultPrevented;
+  }
+  async function click(element, [across, down]) {
     element.scrollIntoView({ block: "nearest", inline: "nearest" });
     const page = windowOf(element);
     const box = element.getBoundingClientRect();
@@ -139,18 +150,18 @@
       pointerType: "mouse",
       isPrimary: true
     };
-    element.dispatchEvent(new page.PointerEvent("pointerdown", { ...init, buttons: 1 }));
-    if (element.dispatchEvent(new page.MouseEvent("mousedown", { ...init, buttons: 1, detail: 1 }))) element.focus({ preventScroll: true });
-    element.dispatchEvent(new page.PointerEvent("pointerup", init));
-    element.dispatchEvent(new page.MouseEvent("mouseup", { ...init, detail: 1 }));
-    element.dispatchEvent(new page.MouseEvent("click", { ...init, detail: 1 }));
+    await send(element, new page.PointerEvent("pointerdown", { ...init, buttons: 1 }));
+    if (await send(element, new page.MouseEvent("mousedown", { ...init, buttons: 1, detail: 1 }))) element.focus({ preventScroll: true });
+    await send(element, new page.PointerEvent("pointerup", init));
+    await send(element, new page.MouseEvent("mouseup", { ...init, detail: 1 }));
+    await send(element, new page.MouseEvent("click", { ...init, detail: 1 }));
   }
-  function tellChanged(element) {
+  async function tellChanged(element) {
     const page = windowOf(element);
-    element.dispatchEvent(new page.Event("input", { bubbles: true, composed: true }));
-    element.dispatchEvent(new page.Event("change", { bubbles: true }));
+    await send(element, new page.Event("input", { bubbles: true, composed: true }));
+    await send(element, new page.Event("change", { bubbles: true }));
   }
-  function type(element, text) {
+  async function type(element, text) {
     element.focus();
     if (element.isContentEditable) {
       element.textContent = text;
@@ -161,9 +172,9 @@
       if (!setter || !(element instanceof kind)) throw new Error("This part of the course does not take text.");
       setter.call(element, text);
     }
-    tellChanged(element);
+    await tellChanged(element);
   }
-  function choose(element, wanted) {
+  async function choose(element, wanted) {
     if (element.localName !== "select") throw new Error("This part of the course is not a drop-down list.");
     const list = element;
     const options = [...list.options];
@@ -171,9 +182,9 @@
     if (!option) throw new Error(`The list has no option "${wanted}".`);
     list.focus();
     list.selectedIndex = option.index;
-    tellChanged(list);
+    await tellChanged(list);
   }
-  function press(course, key, target) {
+  async function press(course, key, target) {
     let element = target;
     if (!element) {
       element = course.document.activeElement;
@@ -187,7 +198,7 @@
     target?.focus();
     const page = windowOf(element);
     for (const kind of ["keydown", "keyup"]) {
-      element.dispatchEvent(new page.KeyboardEvent(kind, { key, code: key, bubbles: true, cancelable: true, composed: true }));
+      await send(element, new page.KeyboardEvent(kind, { key, code: key, bubbles: true, cancelable: true, composed: true }));
     }
   }
 
