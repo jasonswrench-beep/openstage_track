@@ -37,8 +37,8 @@ async function run(args: string[], during?: (pid: number) => void) {
   return { code, text, problems };
 }
 
-/** The windows of a program that take up room on the screen, on Windows. Every Tauri program also has a window that counts
-    as visible to Windows but is transparent and 0 by 0 in size, so being visible is not enough. */
+/** The windows of a program that somebody could see, on Windows. Every Tauri program also has one named "Tao Thread Event
+    Target", which counts as visible so that it gets messages, but is never drawn. */
 function windowsOf(pid: number): string {
   const script = `
 $ProgressPreference = 'SilentlyContinue'
@@ -65,6 +65,7 @@ public static class Screen {
       if (box.Right <= box.Left || box.Bottom <= box.Top) return true;
       var name = new StringBuilder(200);
       GetClassName(window, name, 200);
+      if (name.ToString() == "Tao Thread Event Target") return true;
       found.AppendFormat("[{0} at {1},{2} to {3},{4}]", name, box.Left, box.Top, box.Right, box.Bottom);
       return true;
     }, IntPtr.Zero);
