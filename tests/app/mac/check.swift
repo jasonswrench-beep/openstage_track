@@ -56,6 +56,19 @@ func picture(_ name: String) {
   capture.waitUntilExit()
 }
 
+/// Prints what the program's main thread is busy with.
+func explain(_ program: pid_t) {
+  let sample = Process()
+  let output = Pipe()
+  sample.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+  sample.arguments = ["\(program)", "1", "-mayDie"]
+  sample.standardOutput = output
+  sample.standardError = FileHandle.nullDevice
+  try? sample.run()
+  let report = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+  print(report.split(separator: "\n").drop { !$0.hasPrefix("Call graph") }.prefix(90).joined(separator: "\n"))
+}
+
 // MARK: The program
 
 let keys: [String: CGKeyCode] = [
@@ -89,6 +102,9 @@ final class Track {
   func get(_ id: String) throws -> AXUIElement { try waitFor("the element \(id)") { find(id) } }
 
   func says(_ id: String) -> String { find(id).map(words) ?? "" }
+
+  /// The learner data without spaces, because the page lets long names break at their dots.
+  func data() -> String { says("data").filter { !$0.isWhitespace } }
 
   func toFront() {
     NSRunningApplication(processIdentifier: process.processIdentifier)?.activate(options: [.activateAllWindows])
@@ -169,7 +185,7 @@ final class Track {
 func simple(_ track: Track) throws {
   try track.playByKeyboard()
   _ = try waitFor("the course to report that it is completed") {
-    track.says("data").contains("cmi.core.lesson_status") && track.says("data").contains("completed") ? true : nil
+    track.data().contains("cmi.core.lesson_statuscompleted") ? true : nil
   }
   try check(track.says("log").contains("LMSInitialize") && track.says("log").contains("LMSSetValue"), "the course plays and its calls are listed")
   picture("course")
@@ -225,11 +241,11 @@ func browserFeatures(_ track: Track) throws {
   picture("message-box")
   try track.answer("What is your name?", with: "OK")
   let data = try waitFor("the course's own findings") { () -> String? in
-    let data = track.says("data")
+    let data = track.data()
     return data.contains("prompt=") ? data : nil
   }
   for feature in ["frame", "commands-refused", "stayed", "popup-api", "popup-confirm", "popup-closed", "confirm", "cancel", "prompt"] {
-    try check(data.contains("\(feature)=yes"), "in a course, \(feature) is right")
+    try check(data.contains(";\(feature)=yes"), "in a course, \(feature) is right")
   }
 }
 
@@ -248,6 +264,8 @@ for (name, course, checks) in [("simple", simpleCourse, simple), ("browser-featu
     print("FAILED: \(error)")
     picture("failed-\(name)")
     if let track {
+      print(track.process.isRunning ? "The program is running." : "The program ended with \(track.process.terminationStatus).")
+      if track.process.isRunning { explain(track.process.processIdentifier) }
       print("The window says:", track.windows().map(words).joined(separator: "\n").prefix(6000))
       if track.process.isRunning { track.process.terminate() }
     }
