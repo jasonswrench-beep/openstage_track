@@ -1,0 +1,9 @@
+{
+  "id": "strict",
+  "name": "Strict",
+  "description": "Refuses text that is too long and forgets the learner's place unless the course asks to be resumed.",
+  "behavior": {
+    "overLimit": "reject",
+    "keepWithoutSuspend": false
+  }
+}

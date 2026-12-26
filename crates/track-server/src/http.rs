@@ -14,6 +14,7 @@ use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
 use crate::session::{LaunchInfo, Message, Session};
+use crate::stage::{Answer, Order, Stage};
 
 /// Far above anything a course should send in one go.
 const MAX_BODY: usize = 16 * 1024 * 1024;
@@ -24,13 +25,21 @@ struct App {
     /// Where the package is served, for example "/<token>/course/".
     course_base: Arc<str>,
     session: Arc<Session>,
+    stage: Arc<Stage>,
 }
 
-pub fn router(root: PathBuf, address: SocketAddr, token: &str, session: Arc<Session>) -> Router {
+pub fn router(
+    root: PathBuf,
+    address: SocketAddr,
+    token: &str,
+    session: Arc<Session>,
+    stage: Arc<Stage>,
+) -> Router {
     let app = App {
         root: Arc::new(root),
         course_base: format!("/{token}/course/").into(),
         session,
+        stage,
     };
     let host: Arc<str> = address.to_string().into();
     Router::new()
@@ -39,6 +48,12 @@ pub fn router(root: PathBuf, address: SocketAddr, token: &str, session: Arc<Sess
             get(|| async { Html(include_str!("../assets/player.html")) }),
         )
         .route(&format!("/{token}/player.js"), get(player_script))
+        .route(
+            &format!("/{token}/stage"),
+            get(|| async { Html(include_str!("../assets/stage.html")) }),
+        )
+        .route(&format!("/{token}/stage.js"), get(stage_script))
+        .route(&format!("/{token}/stage/next"), post(stage_next))
         .route(&format!("/{token}/start"), post(start))
         .route(&format!("/{token}/launches/{{launch}}/calls"), post(calls))
         .route(&format!("/{token}/course/{{*path}}"), get(course_file))
@@ -70,10 +85,29 @@ fn is_own_request(headers: &HeaderMap, host: &str) -> bool {
 }
 
 async fn player_script() -> impl IntoResponse {
+    script(include_str!("../assets/player.js"))
+}
+
+async fn stage_script() -> impl IntoResponse {
+    script(include_str!("../assets/stage.js"))
+}
+
+fn script(source: &'static str) -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-        include_str!("../assets/player.js"),
+        source,
     )
+}
+
+/// Takes the stage's answer to its last order, if any, and gives it the next.
+async fn stage_next(State(app): State<App>, Json(answer): Json<Option<Answer>>) -> Response {
+    if let Some(answer) = answer {
+        app.stage.answer(answer);
+    }
+    match app.stage.next().await {
+        Some(order) => Json::<Order>(order).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    }
 }
 
 /// Takes the body, though it is empty JSON, because answering before it has

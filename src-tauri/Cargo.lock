@@ -2130,8 +2130,19 @@ name = "openstage-open-course"
 version = "0.1.0"
 dependencies = [
  "openstage-inspect",
+ "openstage-scenario",
  "serde",
+ "serde_json",
  "tempfile",
+ "track-server",
+]
+
+[[package]]
+name = "openstage-scenario"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
  "track-server",
 ]
 
@@ -2140,6 +2151,7 @@ name = "openstage-track"
 version = "0.1.0"
 dependencies = [
  "openstage-open-course",
+ "openstage-scenario",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

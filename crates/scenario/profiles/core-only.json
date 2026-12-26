@@ -1,0 +1,42 @@
+{
+  "id": "core-only",
+  "name": "Core features only",
+  "description": "Lacks what the standard leaves optional, such as interactions and objectives, and saves only when the course finishes properly. Once a lesson is passed or completed, its status stays.",
+  "behavior": {
+    "unsupported": [
+      "cmi.comments",
+      "cmi.comments_from_lms",
+      "cmi.objectives",
+      "cmi.interactions",
+      "cmi.student_preference",
+      "cmi.core.score.min",
+      "cmi.core.score.max",
+      "cmi.core.lesson_mode"
+    ],
+    "save": "terminate",
+    "ignoredChanges": [
+      {
+        "element": "cmi.core.lesson_status",
+        "from": [
+          "passed"
+        ],
+        "to": [
+          "completed",
+          "failed",
+          "incomplete",
+          "browsed"
+        ]
+      },
+      {
+        "element": "cmi.core.lesson_status",
+        "from": [
+          "completed"
+        ],
+        "to": [
+          "incomplete",
+          "browsed"
+        ]
+      }
+    ]
+  }
+}

@@ -19,7 +19,7 @@ export function limitLength(
   if (length > max) {
     const limit = standard ? `The ${standard} limit is` : "This LMS's limit is";
     const problem = `${name} is ${length} ${behavior.lengthIn}. ${limit} ${max}`;
-    if (behavior.overLimit === "reject") return { stored: value, warnings: [], refused: `${problem}.` };
+    if (behavior.overLimit === "reject") return { stored: value, warnings: [], refused: `${problem}, so the LMS refused it.` };
     const cutOff = behavior.overLimit === "truncate";
     const message = cutOff
       ? `${problem}, so the LMS cut off the rest without telling the course.`

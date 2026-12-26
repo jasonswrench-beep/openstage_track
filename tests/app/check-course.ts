@@ -72,6 +72,15 @@ try {
   await page.getByRole("button", { name: "Close course" }).click();
   await expect(lines.last()).toContainText("Course closed");
 
+  // A scenario plays the course one frame deeper, and opens and closes it by itself.
+  await page.getByRole("combobox", { name: "Scenario" }).selectOption("First launch and clean exit");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  const results = page.getByRole("dialog", { name: /^Results/ });
+  await expect(results).toBeVisible({ timeout: 60_000 });
+  await page.screenshot({ path: join(pictures, "scenario-results.png") });
+  await expect(results.getByRole("row", { name: "Overall" })).toContainText("Pass");
+  await results.getByRole("button", { name: "Close" }).click();
+
   assert.equal(unpacked().length, 1);
   await browser.close();
   // Asks the window to close, as a person would.
