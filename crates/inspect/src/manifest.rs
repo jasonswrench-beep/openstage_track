@@ -1,23 +1,27 @@
 //! Finds `imsmanifest.xml`, checks it, and lists what it launches.
 //!
-//! The structural rules restate the published schemas `imscp_rootv1p1p2.xsd`
-//! and `adlcp_rootv1p2.xsd`. Elements from other namespaces, such as the
-//! learning object metadata, are not checked.
+//! The structural rules restate the published schemas: `imscp_rootv1p1p2.xsd`
+//! and `adlcp_rootv1p2.xsd` for SCORM 1.2, `imscp_v1p1.xsd` and
+//! `adlcp_v1p3.xsd` for SCORM 2004. The sequencing rules of SCORM 2004 are in
+//! `scorm2004.rs`. Elements from other namespaces, such as the learning object
+//! metadata, are not checked.
 
 use std::collections::{HashMap, HashSet};
 
 use encoding_rs::Encoding;
-use roxmltree::{Document, Node, ParsingOptions};
+use roxmltree::{Document, Node, NodeId, ParsingOptions};
 
 use crate::{
     Code, LaunchItem, Limits, Report, Severity, Standard,
     package::{CopyError, Lookup, Package},
     paths::{self, Target},
+    scorm2004::{self, Kind, is_4th},
 };
 
 const NAME: &str = "imsmanifest.xml";
 const IMSCP: &str = "http://www.imsproject.org/xsd/imscp_rootv1p1p2";
 const ADLCP: &str = "http://www.adlnet.org/xsd/adlcp_rootv1p2";
+const ADLCP_2004: &str = "http://www.adlnet.org/xsd/adlcp_v1p3";
 const IMSCP_2004: &str = "http://www.imsglobal.org/xsd/imscp_v1p1";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 /// Far above any real course. These keep memory and time in check.
@@ -71,7 +75,7 @@ pub fn check(package: &mut Package, limits: &Limits, report: &mut Report) {
             text.find("<!DOCTYPE")
                 .map(|at| Lines::new(&text).number(at)),
             Some("DOCTYPE"),
-            "The manifest has a DOCTYPE. SCORM 1.2 manifests use XML schemas instead, and Track \
+            "The manifest has a DOCTYPE. SCORM manifests use XML schemas instead, and Track \
              doesn't read a DOCTYPE because it can be used to attack the reader."
                 .into(),
         ),
@@ -188,10 +192,10 @@ struct ElementRule {
     attributes: &'static [Attribute],
 }
 
-struct Child {
-    name: &'static str,
-    required: bool,
-    repeats: bool,
+pub struct Child {
+    pub name: &'static str,
+    pub required: bool,
+    pub repeats: bool,
 }
 
 struct Attribute {
@@ -200,7 +204,7 @@ struct Attribute {
     max_length: usize,
 }
 
-const fn one(name: &'static str) -> Child {
+pub const fn one(name: &'static str) -> Child {
     Child {
         name,
         required: true,
@@ -208,7 +212,7 @@ const fn one(name: &'static str) -> Child {
     }
 }
 
-const fn optional(name: &'static str) -> Child {
+pub const fn optional(name: &'static str) -> Child {
     Child {
         name,
         required: false,
@@ -216,10 +220,19 @@ const fn optional(name: &'static str) -> Child {
     }
 }
 
-const fn many(name: &'static str) -> Child {
+pub const fn many(name: &'static str) -> Child {
     Child {
         name,
         required: false,
+        repeats: true,
+    }
+}
+
+/// At least one.
+pub const fn some(name: &'static str) -> Child {
+    Child {
+        name,
+        required: true,
         repeats: true,
     }
 }
@@ -304,18 +317,21 @@ fn max_text(name: &str) -> Option<usize> {
     }
 }
 
-struct Checker<'a> {
+pub struct Checker<'a> {
     package: &'a Package,
     /// Path of the manifest in the package.
     path: &'a str,
     /// Folder of the manifest, URL-encoded: empty, or ending in `/`.
     folder: String,
     lines: Lines,
-    report: &'a mut Report,
+    pub report: &'a mut Report,
+    pub standard: Standard,
     /// Namespace that stands for IMS content packaging in this manifest.
     imscp: Option<String>,
     /// File references already reported, so that one bad file is one finding.
     reported_paths: HashSet<String>,
+    /// Place in the report's `items` of each item that launches something.
+    pub launches: HashMap<NodeId, usize>,
 }
 
 impl<'a> Checker<'a> {
@@ -327,8 +343,10 @@ impl<'a> Checker<'a> {
             folder: paths::encode_folder(folder),
             lines: Lines::new(text),
             report,
+            standard: Standard::Scorm12,
             imscp: None,
             reported_paths: HashSet::new(),
+            launches: HashMap::new(),
         }
     }
 
@@ -352,25 +370,20 @@ impl<'a> Checker<'a> {
             );
             return;
         }
-        if let Some(version) = self.other_standard(root) {
-            self.add(
-                Code::StandardUnsupported,
-                Severity::Error,
-                root,
-                &version,
-                format!("This package is for {version}. Only SCORM 1.2 can be checked so far."),
-            );
-            return;
-        }
-        self.report.standard = Some(Standard::Scorm12);
+        self.standard = self.find_standard(root);
+        self.report.standard = Some(self.standard);
         // With a wrong namespace, report that alone and check the rest as if
         // it were right.
-        if self.imscp.as_deref() != Some(IMSCP) {
+        let expected = if self.is_2004() { IMSCP_2004 } else { IMSCP };
+        if self.imscp.as_deref() != Some(expected) {
             let found = self.imscp.clone().unwrap_or_default();
+            let standard = self.standard_name();
             self.invalid(
                 root,
                 "xmlns",
-                format!("The manifest's namespace is \"{found}\" but SCORM 1.2 uses \"{IMSCP}\"."),
+                format!(
+                    "The manifest's namespace is \"{found}\" but {standard} uses \"{expected}\"."
+                ),
             );
         }
 
@@ -381,13 +394,24 @@ impl<'a> Checker<'a> {
         let ids = self.check_identifiers(document);
         self.check_files(document);
         self.check_launch(document, &ids);
+        if self.is_2004() {
+            self.check_sequencing(document);
+            self.report.courses = self.courses(document);
+        }
         // Zip findings have no line and stay first.
         self.report.findings.sort_by_key(|finding| finding.line);
     }
 
     // Reporting
 
-    fn add(&mut self, code: Code, severity: Severity, node: Node, subject: &str, message: String) {
+    pub fn add(
+        &mut self,
+        code: Code,
+        severity: Severity,
+        node: Node,
+        subject: &str,
+        message: String,
+    ) {
         let line = self.lines.number(node.range().start);
         self.report.add(
             code,
@@ -401,7 +425,7 @@ impl<'a> Checker<'a> {
 
     /// Reports a broken rule. The subject is the element's own identifier when
     /// it has one, since that is what an author can search for.
-    fn invalid(&mut self, node: Node, part: &str, message: String) {
+    pub fn invalid(&mut self, node: Node, part: &str, message: String) {
         let subject = node
             .attribute("identifier")
             .filter(|id| !id.trim().is_empty())
@@ -415,61 +439,102 @@ impl<'a> Checker<'a> {
         );
     }
 
-    fn advise(&mut self, code: Code, node: Node, subject: &str, message: String) {
+    pub fn advise(&mut self, code: Code, node: Node, subject: &str, message: String) {
         self.add(code, Severity::Warning, node, subject, message);
     }
 
     // Reading
 
-    fn is(&self, node: Node, name: &str) -> bool {
+    pub fn is(&self, node: Node, name: &str) -> bool {
         self.imscp_name(node) == Some(name)
     }
 
     /// The element's name, if it belongs to IMS content packaging.
     fn imscp_name<'n>(&self, node: Node<'n, '_>) -> Option<&'n str> {
-        (node.is_element() && node.tag_name().namespace() == self.imscp.as_deref())
-            .then(|| node.tag_name().name())
+        name_in(node, self.imscp.as_deref())
     }
 
-    fn child<'n, 'i>(&self, node: Node<'n, 'i>, name: &str) -> Option<Node<'n, 'i>> {
+    pub fn child<'n, 'i>(&self, node: Node<'n, 'i>, name: &str) -> Option<Node<'n, 'i>> {
         node.children().find(|child| self.is(*child, name))
     }
 
-    fn all<'n, 'i>(&self, document: &'n Document<'i>, name: &str) -> Vec<Node<'n, 'i>> {
+    pub fn all<'n, 'i>(&self, document: &'n Document<'i>, name: &str) -> Vec<Node<'n, 'i>> {
         document
             .descendants()
             .filter(|node| self.is(*node, name))
             .collect()
     }
 
-    fn other_standard(&self, root: Node) -> Option<String> {
+    /// The version decides, then the namespace. A SCORM 2004 manifest that
+    /// doesn't name its edition is checked as the 4th, which allows the most.
+    fn find_standard(&self, root: Node) -> Standard {
         let version = self
             .child(root, "metadata")
             .and_then(|metadata| self.child(metadata, "schemaversion"))
             .map(|node| text(node).trim().to_string())
             .unwrap_or_default();
-        if version.starts_with("2004") {
-            Some(format!("SCORM {version}"))
-        } else if version == "CAM 1.3" || self.imscp.as_deref() == Some(IMSCP_2004) {
-            Some("SCORM 2004".into())
+        match version.as_str() {
+            "CAM 1.3" => Standard::Scorm2004Second,
+            "2004 3rd Edition" => Standard::Scorm2004Third,
+            _ if version.starts_with("2004") || self.imscp.as_deref() == Some(IMSCP_2004) => {
+                Standard::Scorm2004Fourth
+            }
+            _ => Standard::Scorm12,
+        }
+    }
+
+    pub fn is_2004(&self) -> bool {
+        self.standard != Standard::Scorm12
+    }
+
+    fn standard_name(&self) -> &'static str {
+        if self.is_2004() {
+            "SCORM 2004"
         } else {
-            None
+            "SCORM 1.2"
+        }
+    }
+
+    pub fn adlcp(&self) -> &'static str {
+        if self.is_2004() { ADLCP_2004 } else { ADLCP }
+    }
+
+    /// The attribute that says sco or asset. Its spelling changed.
+    fn scorm_type(&self) -> &'static str {
+        if self.is_2004() {
+            "scormType"
+        } else {
+            "scormtype"
         }
     }
 
     // Schema rules
 
     fn check_node(&mut self, node: Node) {
-        if node.tag_name().namespace() == Some(ADLCP) {
-            self.check_adlcp_element(node);
-            return;
+        match node.tag_name().namespace() {
+            Some(namespace) if namespace == self.adlcp() => {
+                if self.is_2004() {
+                    self.check_adlcp_2004_element(node);
+                } else {
+                    self.check_adlcp_element(node);
+                }
+                return;
+            }
+            Some(namespace @ (scorm2004::IMSSS | scorm2004::ADLSEQ | scorm2004::ADLNAV))
+                if self.is_2004() =>
+            {
+                self.check_sequencing_element(node, namespace);
+                return;
+            }
+            _ => {}
         }
         let Some(name) = self.imscp_name(node) else {
             return;
         };
         if let Some(max) = max_text(name) {
             let length = text(node).chars().count();
-            if length > max {
+            // The SCORM 2004 schema sets no lengths.
+            if length > max && !self.is_2004() {
                 self.invalid(
                     node,
                     name,
@@ -484,7 +549,20 @@ impl<'a> Checker<'a> {
         // An unknown element is reported by its parent's child check.
         if let Some(rule) = element_rule(name) {
             self.check_attributes(node, name, &rule);
-            self.check_children(node, name, &rule);
+            let imscp = self.imscp.clone();
+            self.check_children(node, name, rule.children, imscp.as_deref());
+            // With no items anywhere, there is no course at all, which is its own finding.
+            if self.is_2004()
+                && name == "organization"
+                && self.child(node, "item").is_none()
+                && node.document().descendants().any(|other| self.is(other, "item"))
+            {
+                self.invalid(
+                    node,
+                    "item",
+                    "This <organization> has no <item>. SCORM 2004 needs at least one.".into(),
+                );
+            }
         }
     }
 
@@ -492,12 +570,17 @@ impl<'a> Checker<'a> {
         for attribute in node.attributes() {
             let (key, value) = (attribute.name(), attribute.value());
             match attribute.namespace() {
-                Some(ADLCP) => self.check_adlcp_attribute(node, key, value),
+                Some(namespace) if namespace == self.adlcp() => {
+                    self.check_adlcp_attribute(node, key, value);
+                }
+                Some(scorm2004::ADLSEQ) if self.is_2004() => {
+                    self.check_adlseq_attribute(node, key, value);
+                }
                 Some(_) => {}
                 None => match rule.attributes.iter().find(|allowed| allowed.name == key) {
                     Some(allowed) => {
                         let length = value.chars().count();
-                        if length > allowed.max_length {
+                        if length > allowed.max_length && !self.is_2004() {
                             self.invalid(
                                 node,
                                 key,
@@ -513,8 +596,8 @@ impl<'a> Checker<'a> {
                         let hint = rule
                             .attributes
                             .iter()
-                            .map(|allowed| allowed.name)
-                            .chain(["adlcp:scormtype"])
+                            .map(|allowed| allowed.name.to_string())
+                            .chain([format!("adlcp:{}", self.scorm_type())])
                             .find(|allowed| {
                                 allowed
                                     .trim_start_matches("adlcp:")
@@ -552,7 +635,15 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn check_children(&mut self, node: Node, name: &str, rule: &ElementRule) {
+    /// Checks which elements are inside `node`, and their order. `namespace` is
+    /// the one that `allowed` is about.
+    pub fn check_children(
+        &mut self,
+        node: Node,
+        name: &str,
+        allowed: &[Child],
+        namespace: Option<&str>,
+    ) {
         let mut position = 0;
         let mut furthest = None;
         let mut order_reported = false;
@@ -571,15 +662,15 @@ impl<'a> Checker<'a> {
             if !child.is_element() {
                 continue;
             }
-            let Some(child_name) = self.imscp_name(child) else {
+            let Some(child_name) = name_in(child, namespace) else {
                 // Extensions come after everything the schema names.
-                if position < rule.children.len() {
-                    position = rule.children.len();
+                if position < allowed.len() {
+                    position = allowed.len();
                     furthest = Some((child, child.tag_name().name()));
                 }
                 continue;
             };
-            let Some(index) = rule.children.iter().position(|c| c.name == child_name) else {
+            let Some(index) = allowed.iter().position(|c| c.name == child_name) else {
                 self.invalid(
                     child,
                     child_name,
@@ -588,7 +679,7 @@ impl<'a> Checker<'a> {
                 continue;
             };
             let first = seen.insert(child_name);
-            if !first && !rule.children[index].repeats {
+            if !first && !allowed[index].repeats {
                 self.invalid(
                     child,
                     child_name,
@@ -604,7 +695,7 @@ impl<'a> Checker<'a> {
                     format!(
                         "<{early_name}> comes before <{child_name}> inside <{name}>. The order is \
                          {}, then any extensions.",
-                        rule.children
+                        allowed
                             .iter()
                             .map(|c| c.name)
                             .collect::<Vec<_>>()
@@ -617,7 +708,7 @@ impl<'a> Checker<'a> {
             }
             position = position.max(index);
         }
-        for required in rule.children.iter().filter(|child| child.required) {
+        for required in allowed.iter().filter(|child| child.required) {
             if !seen.contains(required.name) {
                 self.invalid(
                     node,
@@ -629,22 +720,40 @@ impl<'a> Checker<'a> {
     }
 
     fn check_adlcp_attribute(&mut self, node: Node, key: &str, value: &str) {
-        if key != "scormtype" {
-            let hint = if key.eq_ignore_ascii_case("scormtype") {
-                " SCORM 1.2 spells it scormtype, all in lower case."
+        let standard = self.standard_name();
+        let scorm_type = self.scorm_type();
+        // The 2nd edition had persistState. The 4th added sharedDataGlobalToSystem.
+        let flag = match self.standard {
+            Standard::Scorm2004Second => Some("persistState"),
+            Standard::Scorm2004Fourth => Some("sharedDataGlobalToSystem"),
+            _ => None,
+        };
+        if key == scorm_type {
+            if !matches!(value, "sco" | "asset") {
+                self.invalid(
+                    node,
+                    key,
+                    format!("adlcp:{key} is \"{value}\" but must be sco or asset."),
+                );
+            }
+        } else if flag == Some(key) {
+            if let Some(wanted) = Kind::Bool.problem(value) {
+                self.invalid(
+                    node,
+                    key,
+                    format!("adlcp:{key} is \"{value}\" but must be {wanted}."),
+                );
+            }
+        } else {
+            let hint = if key.eq_ignore_ascii_case(scorm_type) {
+                format!(" It is spelled {scorm_type}, with those capitals.")
             } else {
-                ""
+                String::new()
             };
             self.invalid(
                 node,
                 key,
-                format!("SCORM 1.2 has no attribute named adlcp:{key}.{hint}"),
-            );
-        } else if !matches!(value, "sco" | "asset") {
-            self.invalid(
-                node,
-                key,
-                format!("adlcp:scormtype is \"{value}\" but must be sco or asset."),
+                format!("{standard} has no attribute named adlcp:{key}.{hint}"),
             );
         }
     }
@@ -713,35 +822,145 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn check_adlcp_2004_element(&mut self, node: Node) {
+        let name = node.tag_name().name();
+        let known = [
+            "location",
+            "dataFromLMS",
+            "timeLimitAction",
+            "completionThreshold",
+        ];
+        let shared_data = matches!(name, "data" | "map");
+        if !known.contains(&name) && !(shared_data && is_4th(self.standard)) {
+            let hint = if shared_data {
+                " The 4th edition added it.".into()
+            } else {
+                known
+                    .iter()
+                    .find(|known| known.eq_ignore_ascii_case(name))
+                    .map(|known| format!(" It is spelled {known}, with those capitals."))
+                    .unwrap_or_default()
+            };
+            self.invalid(
+                node,
+                name,
+                format!("This edition of SCORM has no element named <adlcp:{name}>.{hint}"),
+            );
+            return;
+        }
+        let value = text(node);
+        if name == "completionThreshold"
+            && !is_4th(self.standard)
+            && node.attribute("completedByMeasure").is_some()
+        {
+            self.invalid(
+                node,
+                name,
+                "This is how the 4th edition writes a completion threshold. Before that, the \
+                 number goes inside the element, as in \
+                 <adlcp:completionThreshold>0.8</adlcp:completionThreshold>."
+                    .into(),
+            );
+            return;
+        }
+        let kind = match name {
+            "timeLimitAction" => Kind::Words(&[
+                "exit,message",
+                "exit,no message",
+                "continue,message",
+                "continue,no message",
+            ]),
+            "completionThreshold" if !is_4th(self.standard) => Kind::Number(0.0, 1.0),
+            _ => Kind::Text,
+        };
+        if let Some(wanted) = kind.problem(&value) {
+            let value = value.trim();
+            self.invalid(
+                node,
+                name,
+                format!("<adlcp:{name}> is \"{value}\" but must be {wanted}."),
+            );
+        }
+        let length = value.chars().count();
+        if name == "dataFromLMS" && length > 4000 {
+            self.advise(
+                Code::ManifestInvalid,
+                node,
+                name,
+                format!(
+                    "<adlcp:{name}> is {length} characters long. An LMS has to keep only 4000."
+                ),
+            );
+        }
+        let attributes: &[scorm2004::Attribute] = match name {
+            "completionThreshold" if is_4th(self.standard) => scorm2004::COMPLETION_THRESHOLD,
+            "map" => scorm2004::DATA_MAP,
+            _ => &[],
+        };
+        self.check_kinds(node, &format!("adlcp:{name}"), attributes);
+        if name == "completionThreshold" && is_4th(self.standard) && !value.trim().is_empty() {
+            let value = value.trim();
+            self.advise(
+                Code::ManifestInvalid,
+                node,
+                name,
+                format!(
+                    "The 4th edition ignores the \"{value}\" inside <adlcp:{name}>. Use \
+                     completedByMeasure=\"true\" minProgressMeasure=\"{value}\"."
+                ),
+            );
+        }
+        if name == "data" {
+            let adlcp = self.adlcp();
+            self.check_children(node, "adlcp:data", &[some("map")], Some(adlcp));
+        }
+    }
+
     // SCORM rules beyond the schema
 
     fn check_package_metadata(&mut self, root: Node) {
         let metadata = self.child(root, "metadata");
+        let versions: &[&str] = match self.standard {
+            Standard::Scorm2004Second => &["CAM 1.3"],
+            Standard::Scorm2004Third => &["2004 3rd Edition"],
+            Standard::Scorm2004Fourth => &["2004 4th Edition", "2004 3rd Edition", "CAM 1.3"],
+            _ => &["1.2"],
+        };
         let mut missing = Vec::new();
-        for (name, expected) in [("schema", "ADL SCORM"), ("schemaversion", "1.2")] {
+        for (name, expected) in [("schema", &["ADL SCORM"][..]), ("schemaversion", versions)] {
             let node = metadata.and_then(|metadata| {
                 self.child(metadata, name).or_else(|| {
                     metadata
                         .children()
-                        .find(|child| child.has_tag_name((ADLCP, name)))
+                        .find(|child| child.has_tag_name((self.adlcp(), name)))
                 })
             });
             match node {
-                None => missing.push(format!("<{name}>{expected}</{name}>")),
-                Some(node) if self.is(node, name) && text(node).trim() != expected => {
+                None => missing.push(format!("<{name}>{}</{name}>", expected[0])),
+                Some(node) if self.is(node, name) && !expected.contains(&text(node).trim()) => {
                     let found = text(node).trim().to_string();
                     self.invalid(
                         node,
                         name,
-                        format!("<{name}> is \"{found}\" but must be \"{expected}\"."),
+                        format!(
+                            "<{name}> is \"{found}\" but must be \"{}\".",
+                            expected.join("\" or \"")
+                        ),
                     );
                 }
                 Some(_) => {}
             }
         }
         if !missing.is_empty() {
-            self.advise(
+            // SCORM 2004 requires both (Content Aggregation Model, 3.4.1).
+            let severity = if self.is_2004() {
+                Severity::Error
+            } else {
+                Severity::Warning
+            };
+            self.add(
                 Code::MetadataMissing,
+                severity,
                 metadata.unwrap_or(root),
                 "metadata",
                 format!(
@@ -877,7 +1096,7 @@ impl<'a> Checker<'a> {
     /// Checks every file the manifest names, whether or not an item uses it.
     fn check_files(&mut self, document: &Document) {
         for node in document.descendants().filter(Node::is_element) {
-            if node.has_tag_name((ADLCP, "location")) {
+            if node.has_tag_name((self.adlcp(), "location")) {
                 let location = text(node);
                 if !location.trim().is_empty() {
                     self.follow(node, &location);
@@ -926,12 +1145,27 @@ impl<'a> Checker<'a> {
                 continue;
             };
             any_reference = true;
+            if self.is_2004()
+                && let Some(inner) = self.child(item, "item")
+            {
+                let id = inner.attribute("identifier").unwrap_or("item");
+                self.invalid(
+                    item,
+                    "identifierref",
+                    format!(
+                        "This item opens a resource and also holds the item \"{id}\". In SCORM \
+                         2004 only an item with no items inside it may open something."
+                    ),
+                );
+                continue;
+            }
             let Some(&resource) = ids.resources.get(reference.trim()) else {
                 self.unresolved(item, reference, ids);
                 continue;
             };
             let first_use = checked_resources.insert(resource.id());
             if let Some(launch) = self.launch_item(item, resource, first_use) {
+                self.launches.insert(item.id(), self.report.items.len());
                 self.report.items.push(launch);
             }
         }
@@ -1063,13 +1297,13 @@ impl<'a> Checker<'a> {
             }
             return None;
         }
-        let scorm_type = resource.attribute((ADLCP, "scormtype"));
+        let scorm_type = resource.attribute((self.adlcp(), self.scorm_type()));
         if first_use {
-            if scorm_type.is_none() && !has_similar_attribute(resource, "scormtype") {
+            if scorm_type.is_none() && !has_similar_attribute(resource, self.scorm_type()) {
                 self.advise(
                     Code::ManifestInvalid,
                     resource,
-                    "scormtype",
+                    self.scorm_type(),
                     format!("The resource \"{id}\" doesn't say if it is a sco or an asset."),
                 );
             }
@@ -1108,7 +1342,7 @@ impl<'a> Checker<'a> {
         }
         let adlcp = |name: &str| {
             item.children()
-                .find(|child| child.has_tag_name((ADLCP, name)))
+                .find(|child| child.has_tag_name((self.adlcp(), name)))
                 .map(text)
         };
         let organization = item
@@ -1124,8 +1358,8 @@ impl<'a> Checker<'a> {
             prerequisites: adlcp("prerequisites"),
             mastery_score: adlcp("masteryscore"),
             max_time_allowed: adlcp("maxtimeallowed"),
-            time_limit_action: adlcp("timelimitaction"),
-            data_from_lms: adlcp("datafromlms"),
+            time_limit_action: adlcp("timelimitaction").or_else(|| adlcp("timeLimitAction")),
+            data_from_lms: adlcp("datafromlms").or_else(|| adlcp("dataFromLMS")),
         })
     }
 }
@@ -1138,6 +1372,10 @@ struct Identifiers<'n> {
     incomplete: bool,
 }
 
+fn name_in<'n>(node: Node<'n, '_>, namespace: Option<&str>) -> Option<&'n str> {
+    (node.is_element() && node.tag_name().namespace() == namespace).then(|| node.tag_name().name())
+}
+
 /// The first element nested deeper than [`MAX_DEPTH`].
 fn too_deep<'n, 'i>(document: &'n Document<'i>) -> Option<Node<'n, 'i>> {
     let mut depths = HashMap::from([(document.root().id(), 0)]);
@@ -1148,7 +1386,7 @@ fn too_deep<'n, 'i>(document: &'n Document<'i>) -> Option<Node<'n, 'i>> {
     })
 }
 
-fn text(node: Node) -> String {
+pub fn text(node: Node) -> String {
     node.children()
         .filter(Node::is_text)
         .filter_map(|child| child.text())
@@ -1157,7 +1395,7 @@ fn text(node: Node) -> String {
 
 /// True if the attribute is there, or is there with the wrong case or
 /// namespace. The wrong spelling is its own finding.
-fn has_similar_attribute(node: Node, name: &str) -> bool {
+pub fn has_similar_attribute(node: Node, name: &str) -> bool {
     node.attributes()
         .any(|attribute| attribute.name().eq_ignore_ascii_case(name))
 }
@@ -1167,7 +1405,7 @@ fn has_misspelled_href(node: Node) -> bool {
 }
 
 /// An XML name without a colon, which is what `xsd:ID` allows.
-fn is_xml_id(id: &str) -> bool {
+pub fn is_xml_id(id: &str) -> bool {
     let is_start = |c: char| {
         matches!(c,
             'A'..='Z' | '_' | 'a'..='z' | '\u{c0}'..='\u{d6}' | '\u{d8}'..='\u{f6}'

@@ -15,25 +15,23 @@ export const ERROR_STRINGS = {
 
 export type ErrorCode = keyof typeof ERROR_STRINGS;
 
-export function isErrorCode(code: string): code is ErrorCode {
-  return Object.prototype.hasOwnProperty.call(ERROR_STRINGS, code);
-}
-
 /** Something the author should fix even if this LMS let it through. */
 export interface Warning {
   /** Stable name, for reports and tests. */
-  code: "value-too-long" | "value-near-limit" | "value-out-of-range";
+  code: "value-too-long" | "value-near-limit" | "value-out-of-range" | "status-overridden" | "data-not-resumed";
   message: string;
 }
 
 /** A refused API call: the code the course sees and an explanation for the author. */
-export class ScormError extends Error {
-  readonly code: ErrorCode;
+export class ApiError<Code extends string = string> extends Error {
+  readonly code: Code;
   readonly warning?: Warning;
 
-  constructor(code: ErrorCode, diagnostic: string, warning?: Warning["code"]) {
+  constructor(code: Code, diagnostic: string, warning?: Warning["code"]) {
     super(diagnostic);
     this.code = code;
     if (warning) this.warning = { code: warning, message: diagnostic };
   }
 }
+
+export class ScormError extends ApiError<ErrorCode> {}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { CallRecord } from "../src/api.ts";
+import type { CallRecord } from "../src/calls.ts";
 import { type Message, Recorder } from "../src/recorder.ts";
 
 const call = { function: "LMSCommit" } as CallRecord;

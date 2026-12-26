@@ -1,5 +1,6 @@
-import { type Behavior, cut, isIgnored, isUnsupported, lengthOf } from "./behavior.ts";
+import { type Behavior, isIgnored, isUnsupported } from "./behavior.ts";
 import { ScormError, type Warning } from "./errors.ts";
+import { limitLength } from "./limits.ts";
 
 /**
  * The SCORM 1.2 data model, held as a flat map of full element names to string
@@ -237,8 +238,11 @@ export class DataModel {
     }
     const wanted = rule.appends ? before + value : value;
     const max = this.#behavior.limits[pattern] ?? rule.maxLength;
-    const { stored, warnings } =
-      max === undefined ? { stored: wanted, warnings: [] } : this.#limitLength(name, wanted, max, max === rule.maxLength);
+    const { stored, warnings, refused } =
+      max === undefined
+        ? { stored: wanted, warnings: [], refused: undefined }
+        : limitLength(this.#behavior, name, wanted, { max, standard: max === rule.maxLength ? "SCORM 1.2" : undefined });
+    if (refused) throw new ScormError("405", refused, "value-too-long");
     this.#values.set(name, stored);
     return { stored, warnings, notes: [] };
   }
@@ -293,34 +297,6 @@ export class DataModel {
           : `${array} has ${count} entries, so index ${part} does not exist.`,
       );
     });
-  }
-
-  #limitLength(name: string, value: string, max: number, standard: boolean): { stored: string; warnings: Warning[] } {
-    const behavior = this.#behavior;
-    const length = lengthOf(behavior, value);
-    const limit = standard ? "The SCORM 1.2 limit is" : "This LMS's limit is";
-    if (length > max) {
-      const problem = `${name} is ${length} ${behavior.lengthIn}. ${limit} ${max}`;
-      if (behavior.overLimit === "reject") {
-        throw new ScormError("405", `${problem}.`, "value-too-long");
-      }
-      const cutOff = behavior.overLimit === "truncate";
-      const message = cutOff
-        ? `${problem}, so the LMS cut off the rest without telling the course.`
-        : `${problem}, so a strict LMS would refuse it or cut it off.`;
-      return { stored: cutOff ? cut(behavior, value, max) : value, warnings: [{ code: "value-too-long", message }] };
-    }
-    const near = (message: string) => ({ stored: value, warnings: [{ code: "value-near-limit" as const, message }] });
-    const bytes = lengthOf({ ...behavior, lengthIn: "bytes" }, value);
-    if (bytes > max) {
-      return near(
-        `${name} is within ${max} characters but takes ${bytes} bytes, so an LMS that counts bytes would refuse it or cut it off.`,
-      );
-    }
-    if (length >= max * 0.9) {
-      return near(`${name} is ${length} ${behavior.lengthIn}, close to ${standard ? "the SCORM 1.2" : "this LMS's"} limit of ${max}.`);
-    }
-    return { stored: value, warnings: [] };
   }
 }
 

@@ -1,4 +1,4 @@
-import type { CallRecord } from "./api.ts";
+import type { CallRecord } from "./calls.ts";
 
 export type Message = { seq: number } & (({ kind: "call" } & CallRecord) | { kind: "closing" });
 

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import { type CallRecord, createScorm12Api, type Scorm12Api } from "../src/api.ts";
+import { createScorm12Api, type Scorm12Api } from "../src/api.ts";
 import { type Behavior, STANDARD_BEHAVIOR } from "../src/behavior.ts";
+import type { CallRecord } from "../src/calls.ts";
 
 interface Bench {
   api: Scorm12Api;

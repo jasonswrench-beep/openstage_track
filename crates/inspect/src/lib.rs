@@ -1,13 +1,15 @@
-//! Checks SCORM 1.2 course packages before OpenStage Track plays them.
+//! Checks SCORM 1.2 and SCORM 2004 course packages before OpenStage Track plays them.
 //!
 //! [`inspect_file`] reads a zip without writing anything to disk and returns a
 //! [`Report`]: what is wrong with the package, and what it can launch.
 //! [`extract_file`] unpacks a package for the local player. Both treat the
 //! package as hostile input and work within [`Limits`].
 
+mod activities;
 mod manifest;
 mod package;
 mod paths;
+pub mod scorm2004;
 
 use std::{io, path::Path};
 
@@ -39,10 +41,8 @@ pub enum Code {
     ManifestNotAtRoot,
     /// The manifest is not well-formed XML.
     ManifestMalformed,
-    /// The manifest breaks the SCORM 1.2 schema or a SCORM 1.2 rule.
+    /// The manifest breaks its standard's schema or one of its rules.
     ManifestInvalid,
-    /// The package is for a different standard, such as SCORM 2004.
-    StandardUnsupported,
     /// The schema name or version is absent.
     MetadataMissing,
     /// An identifier is used more than once.
@@ -61,6 +61,8 @@ pub enum Code {
     LaunchMissing,
     /// The launch file is present but empty.
     LaunchNotLoadable,
+    /// The sequencing rules leave learners no way into a group of items.
+    SequencingUnreachable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -125,7 +127,7 @@ pub struct LaunchItem {
     pub data_from_lms: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Report {
     pub findings: Vec<Finding>,
     /// `None` when there is no readable manifest to tell from.
@@ -136,6 +138,9 @@ pub struct Report {
     pub default_organization: Option<String>,
     /// Launchable items, in manifest order.
     pub items: Vec<LaunchItem>,
+    /// The activity tree of each organization. Only for SCORM 2004.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub courses: Vec<scorm2004::Course>,
 }
 
 impl Report {

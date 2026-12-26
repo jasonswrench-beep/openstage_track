@@ -256,13 +256,14 @@ fn applies_xml_base() {
 }
 
 #[test]
-fn other_standards_are_named_and_not_checked() {
+fn the_version_decides_which_standard_the_rest_is_checked_against() {
     let finding = edited(
         "<schemaversion>1.2<",
         "<schemaversion>2004 3rd Edition<",
-        Code::StandardUnsupported,
+        Code::ManifestInvalid,
     );
-    assert!(finding.message.contains("SCORM 2004 3rd Edition"));
+    assert_eq!(finding.subject.as_deref(), Some("COURSE"));
+    assert!(finding.message.contains("SCORM 2004"));
 }
 
 #[test]

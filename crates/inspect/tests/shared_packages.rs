@@ -1,4 +1,4 @@
-//! Runs the project's shared test packages, `test-packages/scorm12`, and
+//! Runs the project's shared test packages, `test-packages/scorm*`, and
 //! compares every finding with the hand-written `expected.json`.
 
 use std::{fs, path::Path};
@@ -6,12 +6,19 @@ use std::{fs, path::Path};
 use serde_json::Value;
 
 #[test]
-fn shared_packages_give_exactly_the_expected_findings() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-packages/scorm12");
-    if !folder.exists() {
-        eprintln!("skipped: {} is not here yet", folder.display());
-        return;
-    }
+fn scorm_12_packages_give_exactly_the_expected_findings() {
+    check("scorm12");
+}
+
+#[test]
+fn scorm_2004_packages_give_exactly_the_expected_findings() {
+    check("scorm2004");
+}
+
+fn check(standard: &str) {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../test-packages")
+        .join(standard);
     let expected: Value =
         serde_json::from_slice(&fs::read(folder.join("expected.json")).unwrap()).unwrap();
     let mut wrong = Vec::new();
@@ -23,6 +30,11 @@ fn shared_packages_give_exactly_the_expected_findings() {
         let report = openstage_inspect::inspect_file(folder.join(name)).unwrap();
         let found = serde_json::to_value(&report).unwrap();
         let findings = found["findings"].as_array().unwrap();
+        if let Some(edition) = package.get("standard")
+            && found["standard"] != *edition
+        {
+            wrong.push(format!("{name} was read as {}", found["standard"]));
+        }
         let wanted = package["inspection"].as_array().unwrap();
 
         let matches = |found: &Value, wanted: &Value| {
