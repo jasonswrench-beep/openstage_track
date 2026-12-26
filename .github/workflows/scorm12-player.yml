@@ -1,0 +1,47 @@
+name: SCORM 1.2 player
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - crates/track-server/**
+      - packages/scorm12/**
+      - .github/workflows/scorm12-player.yml
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: crates/track-server
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  emulator:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/scorm12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Check that the built player is up to date
+        run: npm run build && git diff --exit-code ../../crates/track-server/assets/player.js
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
