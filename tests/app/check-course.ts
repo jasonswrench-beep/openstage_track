@@ -45,11 +45,18 @@ try {
   await page.keyboard.press("F6");
   await expect(page.locator("#data")).toBeFocused();
 
-  assert.deepEqual(
-    await inside.evaluate(() => ["__TAURI_INTERNALS__", "isTauri"].filter((name) => name in window || name in window.parent)),
-    [],
-    "The course must not reach the program's commands.",
-  );
+  // On Windows, Tauri's script also lands in the frames of a page, so what counts is that the program refuses to obey it.
+  for (const command of ["chosen_package", "end_course"]) {
+    const answer = await inside.evaluate(async (_, command) => {
+      const tauri = (window as { __TAURI_INTERNALS__?: { invoke(command: string): Promise<unknown> } }).__TAURI_INTERNALS__;
+      if (!tauri) return "refused";
+      const silence = new Promise((done) => setTimeout(() => done("refused"), 3000));
+      return Promise.race([tauri.invoke(command).then(() => "obeyed", () => "refused"), silence]);
+    }, command);
+    assert.equal(answer, "refused", `The program must not obey ${command} from a course.`);
+  }
+  // Had end_course been obeyed without an answer, the log would have a closing line.
+  await expect(lines).toHaveCount(8);
 
   const address = page.url();
   const opened = page.context().waitForEvent("page");

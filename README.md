@@ -43,6 +43,6 @@ Two rules for the course view:
 
 - **Keyboard.** While the focus is inside a course, the window sees no key presses. The player page passes on F6,
   Shift+F6, F1 and Ctrl+1 to Ctrl+4, unless the course uses them itself.
-- **Safety.** A course is not trusted. It runs in a frame from another origin, so it can't reach Track's page or
-  commands, and `may_navigate` in `src-tauri/src/main.rs` stops it from replacing the window. Its text is only ever
-  shown as text.
+- **Safety.** A course is not trusted. It runs in a frame from another origin, so it can't reach Track's page, and Tauri
+  refuses its commands. Never give that origin a capability. `may_navigate` in `src-tauri/src/main.rs` stops a course
+  from replacing the window. Its text is only ever shown as text.

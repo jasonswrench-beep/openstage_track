@@ -40,7 +40,7 @@ export class Bridge {
     });
     await page.exposeFunction("__ask", (command: string, args: Record<string, unknown>) => this.#ask(command, args));
     await page.addInitScript(() => {
-      // Only Track's own page gets this, as in the program.
+      // Only Track's own page may give commands. tests/app/check-course.ts checks that the program sees to that.
       if (window.top !== window) return;
       const callbacks = new Map<number, (message: unknown) => void>();
       const listeners = new Map<string, number>();
