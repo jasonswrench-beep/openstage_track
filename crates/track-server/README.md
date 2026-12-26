@@ -1,0 +1,74 @@
+# track-server
+
+Plays an unpacked SCORM 1.2 package as an LMS would and records every call the
+course makes. It has no Tauri dependency, so the app window, the command-line
+runner and the tests can all use it.
+
+- `src/` holds the local server, the call log, and what is saved between launches.
+- `assets/player.js` is built from [`packages/scorm12`](../../packages/scorm12), which
+  holds the API the course talks to. After changing that package, run
+  `npm run build` there and commit the result.
+
+## Using it
+
+```rust
+let server = TrackServer::start(unpacked_folder, Settings::default())?;
+server.on_update(move || { /* tell the window to refresh */ });
+course_view.navigate(server.launch(sco)?);
+
+server.log_from(next_index); // new call-log lines
+server.data();               // current data-model values
+```
+
+- `launch` continues the SCO's current attempt. `launch_new_attempt` starts over.
+- A page that closes normally reports it. If you destroy the course view, call
+  `end_launch` as well.
+- Dropping the `TrackServer` stops it.
+- Text in the log comes from the course. Show it as text, never as HTML, and do not
+  give the course view access to Tauri commands.
+
+When the player page is shown in a frame, it passes the window's shortcut keys (F6,
+Shift+F6, F1 and Ctrl+1 to Ctrl+4) to the page around it with `postMessage`, unless the
+course uses them itself. The message is `KeyMessage` in `packages/scorm12/src/keys.ts`.
+A sandboxed frame needs at least `allow-scripts allow-same-origin`.
+
+To try a package without the window:
+
+```
+cargo run --example play -- path/to/unpacked/package index.html
+```
+
+## Who can connect
+
+The server listens on 127.0.0.1 only, on a port the system picks, so other
+computers cannot connect. Addresses also contain a random token, and requests with
+another host name or origin are refused, which keeps web pages open in a browser on
+the same computer out.
+
+## Findings
+
+Log entries carry `warnings`, each with a stable `code`:
+
+| Code | Meaning |
+| --- | --- |
+| `value-too-long` | Text is over the SCORM 1.2 limit. By default it is kept, so the test can go on. `OverLimit::Reject` answers with error 405 instead. |
+| `value-near-limit` | Text is at 90% of the limit or more, or over it when counted in bytes. |
+| `value-out-of-range` | A number is outside its range. The call is refused with error 405. |
+| `initialize-missing` | The page closed and `LMSInitialize` never succeeded. Not reported when `Sco::asset` is set. |
+| `finish-missing` | The page closed without `LMSFinish`. |
+| `data-not-committed` | Values were set but not committed before the page closed, so they are lost. |
+| `calls-missing` | Some calls made while the page closed never arrived. |
+| `call-after-close` | A call arrived after its launch had ended. |
+
+## Choices where the standard is open
+
+- An unknown `cmi` element gives error 201. A name outside `cmi` gives 401.
+- A second `LMSInitialize`, or one after `LMSFinish`, gives error 101. Other calls
+  after `LMSFinish` give 301.
+- A skipped array index gives error 201.
+- If a course closes without `LMSFinish`, committed data is kept and its session time
+  counts, but the status is left as the course set it. The standard would have the LMS
+  mark an unset status as completed; doing that would hide the problem.
+- The course view keeps the browser's own rules for closing pages. Chrome no longer
+  sends pages the `unload` event, so a course that calls `LMSFinish` only from there
+  gets `finish-missing`, as it would lose data in a real LMS.

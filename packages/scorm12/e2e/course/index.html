@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Call sequence test course</title>
+    <script src="scorm.js"></script>
+  </head>
+  <body>
+    <h1>Call sequence test course</h1>
+    <p id="state">Running</p>
+    <script>
+      // The log these calls must produce is written by hand in ../expected-log.json.
+      // Change both together, working the expected side out from the standard.
+      if (API.LMSGetValue("cmi.core.entry") === "") API.LMSGetLastError();
+      API.LMSInitialize("");
+      API.LMSInitialize("");
+
+      if (API.LMSGetValue("cmi.core.entry") === "resume") {
+        API.LMSGetValue("cmi.core.lesson_location");
+        API.LMSGetValue("cmi.suspend_data");
+        API.LMSGetValue("cmi.core.total_time");
+        API.LMSGetValue("cmi.objectives._count");
+        API.LMSSetValue("cmi.core.score.raw", 85);
+        API.LMSSetValue("cmi.core.lesson_status", "completed");
+        API.LMSSetValue("cmi.core.exit", "");
+        API.LMSSetValue("cmi.core.session_time", "00:00:30.5");
+        // Finishes while the page is going away, as many courses do.
+        window.addEventListener("pagehide", () => API.LMSFinish(""));
+      } else {
+        API.LMSGetValue("cmi.core.student_name");
+        API.LMSGetValue("cmi.launch_data");
+        API.LMSGetValue("cmi.student_data.mastery_score");
+        API.LMSGetValue("cmi.core.score._children");
+        API.LMSGetValue("cmi.core.page");
+        API.LMSGetValue("cmi.core.student_id._children");
+        API.LMSGetValue("cmi.core.student_id._count");
+        API.LMSGetValue("adl.nav.request");
+        API.LMSGetValue("cmi.core.exit");
+        API.LMSSetValue("cmi.core._children", "raw");
+        API.LMSSetValue("cmi.core.student_id", "me");
+        API.LMSGetLastError();
+        API.LMSGetErrorString("403");
+        API.LMSSetValue("cmi.core.lesson_status", "done");
+        API.LMSSetValue("cmi.core.score.raw", "150");
+        API.LMSSetValue("cmi.objectives.1.id", "second");
+        API.LMSSetValue("cmi.objectives.0.id", "first");
+        API.LMSSetValue("cmi.core.lesson_status", "incomplete");
+        API.LMSSetValue("cmi.core.lesson_location", "page-3");
+        API.LMSSetValue("cmi.suspend_data", "seen=1,2,3");
+        API.LMSSetValue("cmi.core.exit", "suspend");
+        API.LMSSetValue("cmi.core.session_time", "00:01:30");
+        API.LMSCommit("now");
+        API.LMSCommit("");
+        API.LMSFinish("");
+        API.LMSGetValue("cmi.core.lesson_status");
+      }
+      document.getElementById("state").textContent = "Done";
+    </script>
+  </body>
+</html>

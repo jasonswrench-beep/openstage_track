@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Course</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+      [role="alert"] {
+        padding: 1rem;
+        font: 1rem system-ui, sans-serif;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <p role="alert" hidden></p>
+    <iframe title="Course" allow="autoplay; fullscreen"></iframe>
+    <script src="player.js"></script>
+  </body>
+</html>
