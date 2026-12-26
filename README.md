@@ -7,10 +7,13 @@ can see exactly what the package reports before it reaches a real one. Windows f
 suite.
 
 **Where this stands:** Track opens a SCORM 1.2 package, lists its problems, plays its lessons, and shows every call and
-value. Scenarios, reports and the other standards are still to come.
+value. It saves a test report as a web page, PDF or JSON. Scenarios and the other standards are still to come.
 
 Choose **Open package**, then a lesson. Choosing the lesson again continues the same attempt, as a second visit would in
 an LMS. **Start over** begins a new attempt.
+
+**Save report** (Ctrl+S) writes what Track found: the package checks, and what each lesson you played reported. The web
+page and the PDF are made for screen readers. The JSON is for other programs.
 
 ## Running it
 
@@ -35,7 +38,8 @@ To see the panes filled with invented content, run `npm run dev` and open <http:
 | --- | --- |
 | `crates/inspect` | Checks a package and unpacks it safely |
 | `crates/track-server` | Serves the course on this computer only and records its calls |
-| `crates/open-course` | Joins those two. Both the window and the browser tests run it |
+| `crates/report` | Writes the test report. It needs no window |
+| `crates/open-course` | Joins those three. Both the window and the browser tests run it |
 | `src-tauri` | The window, the file dialog, and the few commands the page may use |
 | `src/course.ts` | Opens packages, plays lessons and fills the panes |
 

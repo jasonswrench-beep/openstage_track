@@ -2,13 +2,15 @@
 name = "openstage-open-course"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.92"
 description = "Opens a course package for OpenStage Track: checks it, unpacks it and plays its items"
 license = "Apache-2.0"
 publish = false
 
 [dependencies]
+jiff = "0.2"
 openstage-inspect = { path = "../inspect" }
+openstage-report = { path = "../report" }
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 track-server = { path = "../track-server" }

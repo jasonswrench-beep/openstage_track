@@ -7,6 +7,7 @@ The app window uses it, and the command-line runner can. It has no Tauri depende
   starts its server. Opening replaces the package that was open before.
 - A package with problems still opens. If it can't be unpacked safely, `Opened::cannot_play` says why.
 - Items are played by their position in `report.items`, because a faulty package can use an identifier twice.
+- `Track::report` and `Track::save_report` give the test report ([`crates/report`](../report)) on the open package.
 - The temporary folder is deleted when another package is opened or the `Track` is dropped. A program that ends without
   dropping it leaves the folder behind.
 

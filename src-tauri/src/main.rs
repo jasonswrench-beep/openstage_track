@@ -1,6 +1,8 @@
 // A release build on Windows opens no console window beside the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::path::Path;
+
 use openstage_open_course::{Opened, Track, Update};
 use tauri::webview::NewWindowResponse;
 use tauri::{
@@ -60,6 +62,35 @@ fn end_course(track: State<Track>) {
     track.end();
 }
 
+/// Asks where to save the report on the open package, and saves it. Returns the file's name, or nothing if the person
+/// cancels.
+#[tauri::command(async)]
+fn save_report(window: WebviewWindow, track: State<Track>) -> Result<Option<String>, String> {
+    let version = env!("CARGO_PKG_VERSION");
+    let report = track.report(version).map_err(|error| error.to_string())?;
+    let package = Path::new(&report.package.name);
+    let name = package.file_stem().unwrap_or_default().to_string_lossy();
+    let file = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Save the test report")
+        .set_file_name(format!("{name} report.html"))
+        .add_filter("Web page", &["html"])
+        .add_filter("PDF", &["pdf"])
+        .add_filter("JSON", &["json"])
+        .blocking_save_file();
+    let Some(file) = file else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    track
+        .save_report(&path, version)
+        .map_err(|error| error.to_string())?;
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    Ok(Some(name.to_string_lossy().into_owned()))
+}
+
 /// Whether the window may go to an address. A course sits in a frame, and without this it could replace the whole window.
 fn may_navigate(url: &Url) -> bool {
     let own = match url.scheme() {
@@ -92,7 +123,8 @@ fn main() {
             open_package,
             play,
             course_update,
-            end_course
+            end_course,
+            save_report
         ])
         .setup(|app| {
             let config = &app.config().app.windows[0];

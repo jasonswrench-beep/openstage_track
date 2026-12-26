@@ -1,11 +1,13 @@
 //! Opens a course package the way the Track window needs it: checks it, unpacks
 //! it to a temporary folder, and plays its items from a local server.
 
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::{fs, io};
 
+use jiff::Zoned;
 use openstage_inspect::{Limits, Report};
+use openstage_report::{Format, Results};
 use serde::Serialize;
 use tempfile::TempDir;
 use track_server::{DataSnapshot, LogEntry, Sco, Settings, TrackServer};
@@ -30,7 +32,7 @@ pub struct Update {
 }
 
 struct OpenPackage {
-    report: Report,
+    opened: Opened,
     player: Option<Player>,
 }
 
@@ -84,10 +86,13 @@ impl Track {
         };
         let opened = Opened {
             name: file_name(&package),
-            report: report.clone(),
+            report,
             cannot_play,
         };
-        let previous = lock(&self.open).replace(OpenPackage { report, player });
+        let previous = lock(&self.open).replace(OpenPackage {
+            opened: opened.clone(),
+            player,
+        });
         // Deleting a large package takes time, so not while others wait for the lock.
         drop(previous);
         Ok(opened)
@@ -99,7 +104,12 @@ impl Track {
         let open = lock(&self.open);
         let package = open.as_ref().ok_or_else(nothing_open)?;
         let player = package.player.as_ref().ok_or_else(nothing_open)?;
-        let item = package.report.items.get(item).ok_or_else(nothing_open)?;
+        let item = package
+            .opened
+            .report
+            .items
+            .get(item)
+            .ok_or_else(nothing_open)?;
         let sco = Sco {
             id: item.identifier.clone(),
             title: item
@@ -136,6 +146,38 @@ impl Track {
         if let Some(player) = open.as_ref().and_then(|package| package.player.as_ref()) {
             player.server.end_launch();
         }
+    }
+
+    /// The report on the open package: its checks, and what happened when it was
+    /// played. `track_version` is the version of the program that asks.
+    pub fn report(&self, track_version: &str) -> io::Result<openstage_report::Report> {
+        let open = lock(&self.open);
+        let package = open
+            .as_ref()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no package is open"))?;
+        let log = (package.player.as_ref()).map_or_else(Vec::new, |player| player.server.log());
+        Ok(openstage_report::Report::new(&Results {
+            package: &package.opened.name,
+            inspection: &package.opened.report,
+            cannot_play: package.opened.cannot_play.as_deref(),
+            log: &log,
+            scenarios: &[],
+            created: &Zoned::now(),
+            track_version,
+        }))
+    }
+
+    /// Writes the report to a file, replacing it if it exists. The end of the
+    /// file's name picks the type.
+    pub fn save_report(&self, file: &Path, track_version: &str) -> io::Result<()> {
+        let format = Format::of(file).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the file's name must end in .html, .pdf or .json",
+            )
+        })?;
+        let report = self.report(track_version)?;
+        fs::write(file, report.write(format).map_err(io::Error::other)?)
     }
 
     /// Closes the package and deletes its temporary folder.

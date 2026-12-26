@@ -11,6 +11,7 @@
       <img class="logo" src="/src/logo.svg" alt="" width="32" height="32" />
       <h1>OpenStage Track</h1>
       <button type="button" id="open-package" aria-keyshortcuts="Control+O">Open package</button>
+      <button type="button" id="save-report" aria-keyshortcuts="Control+S" hidden>Save report</button>
       <label class="theme" for="theme">Theme
         <select id="theme">
           <option value="system">Match system</option>
@@ -23,6 +24,7 @@
     </header>
 
     <p id="notice" role="alert"></p>
+    <p id="saved" role="status"></p>
 
     <section class="scenario" aria-label="Scenario">
       <label for="scenario">Scenario</label>
@@ -85,6 +87,7 @@
           <thead><tr><th scope="col">Keys</th><th scope="col">What they do</th></tr></thead>
           <tbody>
             <tr><td><kbd>Ctrl</kbd> + <kbd>O</kbd></td><td>Open a package</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>S</kbd></td><td>Save a report on the package, as a web page, PDF or JSON</td></tr>
             <tr><td><kbd>F6</kbd></td><td>Next pane</td></tr>
             <tr><td><kbd>Shift</kbd> + <kbd>F6</kbd></td><td>Previous pane</td></tr>
             <tr><td><kbd>Ctrl</kbd> + <kbd>1</kbd> to <kbd>4</kbd></td><td>Package, Course, Learner data, Call log</td></tr>
