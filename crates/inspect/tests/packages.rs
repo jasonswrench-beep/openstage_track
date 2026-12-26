@@ -139,6 +139,63 @@ fn good_package_is_clean_and_describes_its_items() {
 }
 
 #[test]
+fn lists_the_modules_around_each_item() {
+    let item = MANIFEST.find("<item ").unwrap()..MANIFEST.find("</item>").unwrap() + 7;
+    let lesson = &MANIFEST[item.clone()];
+    let mut manifest = MANIFEST.to_string();
+    manifest.replace_range(
+        item,
+        &format!(
+            r#"<item identifier="OUTER"><title>Outer</title>
+                 <item identifier="INNER"><title>Inner</title>{lesson}</item>
+                 {}
+               </item>
+               {}"#,
+            lesson.replace("ITEM1", "ITEM2"),
+            lesson.replace("ITEM1", "ITEM3"),
+        ),
+    );
+    let report = Fixture::with_manifest(manifest).inspect();
+    assert!(report.is_clean(), "{:#?}", report.findings);
+    let titles = |groups: &[openstage_inspect::Group]| -> Vec<_> {
+        groups.iter().filter_map(|g| g.title.clone()).collect()
+    };
+    assert_eq!(titles(&report.organizations), ["Course"]);
+    assert_eq!(titles(&report.modules), ["Outer", "Inner"]);
+    let around: Vec<_> = report.items.iter().map(|item| &item.modules[..]).collect();
+    assert_eq!(around, [&[0, 1][..], &[0], &[]]);
+}
+
+#[test]
+fn a_scorm_2004_lesson_in_an_inner_manifest_has_an_activity_tree_too() {
+    let outer = MANIFEST
+        .replace("xsd/imscp_rootv1p1p2", "xsd/imscp_v1p1")
+        .replace("imsproject.org", "imsglobal.org")
+        .replace("adlcp_rootv1p2", "adlcp_v1p3")
+        .replace("scormtype", "scormType")
+        .replace(">1.2<", ">2004 3rd Edition<");
+    let cut = |from: &str, to: &str| {
+        &outer[outer.find(from).unwrap()..outer.find(to).unwrap() + to.len()]
+    };
+    let inner = cut("<metadata>", "</resources>").replace("ORG", "INNER");
+    let inner = ["ITEM1", "RES1", "SHARED"].iter().fold(inner, |text, id| {
+        text.replace(&format!("\"{id}\""), &format!("\"INNER-{id}\""))
+    });
+    let manifest = outer.replace(
+        "</manifest>",
+        &format!(r#"<manifest identifier="M2" version="1">{inner}</manifest></manifest>"#),
+    );
+    let report = Fixture::with_manifest(manifest).inspect();
+    let found = report.items.iter().enumerate().map(|(at, item)| {
+        let holds = |course: &&openstage_inspect::scorm2004::Course| course.root.find(at).is_some();
+        let course = report.courses.iter().find(holds).unwrap();
+        (item.identifier.as_str(), course.id.as_str())
+    });
+    let found: Vec<_> = found.collect();
+    assert_eq!(found, [("ITEM1", "ORG"), ("INNER-ITEM1", "INNER")]);
+}
+
+#[test]
 fn finds_one_missing_file() {
     let entries: Vec<(&str, &[u8])> = vec![
         ("imsmanifest.xml", MANIFEST.as_bytes()),

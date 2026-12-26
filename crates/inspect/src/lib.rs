@@ -130,9 +130,20 @@ pub struct LaunchItem {
     pub max_time_allowed: Option<String>,
     pub time_limit_action: Option<String>,
     pub data_from_lms: Option<String>,
+    /// SCORM only: places in [`Report::modules`] of the items around this one,
+    /// outermost first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modules: Vec<usize>,
     /// Present for cmi5 and xAPI. There, `identifier` is the activity's ID and
     /// `organization` the course's.
     pub activity: Option<ActivityDetails>,
+}
+
+/// Part of a SCORM manifest that holds lessons.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    pub identifier: String,
+    pub title: Option<String>,
 }
 
 /// What cmi5 and xAPI packages say about launching an activity.
@@ -175,6 +186,12 @@ pub struct Report {
     pub default_organization: Option<String>,
     /// Launchable items, in manifest order.
     pub items: Vec<LaunchItem>,
+    /// Every SCORM organization, in manifest order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub organizations: Vec<Group>,
+    /// Every SCORM item that holds other items, in manifest order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modules: Vec<Group>,
     /// The activity tree of each organization. Only for SCORM 2004.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub courses: Vec<scorm2004::Course>,

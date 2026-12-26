@@ -222,14 +222,11 @@ impl Checker<'_> {
 
     // The activity tree
 
+    /// One for each organization, including those of manifests inside this one.
     pub fn courses(&self, document: &Document) -> Vec<Course> {
         let shared = shared_sequencing(document);
-        let Some(organizations) = self.child(document.root_element(), "organizations") else {
-            return Vec::new();
-        };
-        organizations
-            .children()
-            .filter(|child| self.is(*child, "organization"))
+        self.all(document, "organization")
+            .into_iter()
             .map(|organization| Course {
                 id: organization
                     .attribute("identifier")

@@ -8,27 +8,39 @@ import { commandKey, pressOf } from "./keys.ts";
 import type { KeyPress } from "./panes.ts";
 import { setUpStatements } from "./statements.ts";
 import { showTree } from "./tree.ts";
-import type { CourseUpdate, LaunchItem, OpenedPackage, TreeNode } from "./types.ts";
+import type { CourseUpdate, Group, LaunchItem, OpenedPackage, TreeNode } from "./types.ts";
 
 /** How long a closed course gets to report its last calls before the program is told that it has gone. */
 const LAST_CALLS = 1000;
 
-const titleOf = (item: LaunchItem) => item.title?.trim() || item.identifier;
+const titleOf = (item: Group) => item.title?.trim() || item.identifier;
 
-/** The package as a tree. An item's id is its place in the report, because a faulty package can repeat identifiers. */
+/** The package as a tree. A lesson's id is its place in the report, because a faulty package can repeat identifiers. */
 export function treeOf({ name, report }: OpenedPackage): TreeNode {
-  const lessons = report.items.map((item, at) => ({ id: String(at), label: titleOf(item), organization: item.organization }));
+  const groups = report.course?.blocks ?? report.modules ?? [];
   const organizations = [...new Set(report.items.map((item) => item.organization))];
-  if (organizations.length < 2) return { id: "package", label: name, children: lessons };
-  return {
-    id: "package",
-    label: name,
-    children: organizations.map((id) => ({
-      id: `organization ${id}`,
-      label: id === report.default_organization ? `${id} (default)` : id,
-      children: lessons.filter((lesson) => lesson.organization === id),
-    })),
-  };
+  const children = organizations.map((id): TreeNode => {
+    const organization = report.organizations?.find(({ identifier }) => identifier === id) ?? { identifier: id, title: null };
+    const label = titleOf(organization);
+    const top: TreeNode = { id: `organization ${id}`, label: id === report.default_organization ? `${label} (default)` : label, children: [] };
+    const nodes = new Map<number, TreeNode>();
+    report.items.forEach((item, at) => {
+      if (item.organization !== id) return;
+      let parent = top;
+      for (const place of item.activity?.blocks ?? item.modules ?? []) {
+        let node = nodes.get(place);
+        if (!node) {
+          node = { id: `group ${place}`, label: titleOf(groups[place]), children: [] };
+          nodes.set(place, node);
+          parent.children!.push(node);
+        }
+        parent = node;
+      }
+      parent.children!.push({ id: String(at), label: titleOf(item) });
+    });
+    return top;
+  });
+  return { id: "package", label: name, children: children.length === 1 ? children[0].children : children };
 }
 
 /** What the scenario bar needs from the package and course panes. */

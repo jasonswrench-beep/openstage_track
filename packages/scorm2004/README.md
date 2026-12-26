@@ -37,7 +37,7 @@ chance or on the calendar, because a test should give the same result each time.
 | Random order and random selection of lessons | Keeps the order of the manifest. If the course selects some of its lessons, the first ones are used |
 | Time limits and date ranges | Conditions about them count as unknown. The course can read `cmi.max_time_allowed`, but Track doesn't end a lesson |
 | Auxiliary resources | Ignored |
-| Manifests inside the manifest | Ignored |
+| Manifests inside the manifest | Each is a course of its own in the package pane. An item that stands for one is left out |
 
 ## Differences between the editions
 
