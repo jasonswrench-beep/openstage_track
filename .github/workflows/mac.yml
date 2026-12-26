@@ -77,6 +77,11 @@ jobs:
         timeout-minutes: 6
         if: ${{ !cancelled() && steps.packed.outcome == 'success' }}
         run: npm run test:app:runner -- "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app/Contents/MacOS/openstage-track-cli"
+      - name: Show why the command-line runner crashed, if it did
+        if: failure()
+        run: |
+          sleep 5
+          find ~/Library/Logs/DiagnosticReports -name 'openstage-track-cli*.ips' -exec head -c 9000 {} \;
       - name: Keep the program
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
