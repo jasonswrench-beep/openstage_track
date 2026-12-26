@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Track's own window may match its title bar to the chosen theme, and open and play a package. The course view must never be given a capability.",
+  "description": "Track's own window may match its title bar to the chosen theme, open and play a package, and save its statements to a file. The course view must never be given a capability.",
   "windows": ["main"],
   "permissions": [
     "core:window:allow-set-theme",
@@ -11,6 +11,8 @@
     "allow-open-package",
     "allow-play",
     "allow-course-update",
-    "allow-end-course"
+    "allow-end-course",
+    "allow-course-statements",
+    "allow-export-statements"
   ]
 }

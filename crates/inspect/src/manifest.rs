@@ -15,88 +15,104 @@ use crate::{
     paths::{self, Target},
 };
 
-const NAME: &str = "imsmanifest.xml";
+pub(crate) const NAME: &str = "imsmanifest.xml";
 const IMSCP: &str = "http://www.imsproject.org/xsd/imscp_rootv1p1p2";
 const ADLCP: &str = "http://www.adlnet.org/xsd/adlcp_rootv1p2";
 const IMSCP_2004: &str = "http://www.imsglobal.org/xsd/imscp_v1p1";
 const XML: &str = "http://www.w3.org/XML/1998/namespace";
 /// Far above any real course. These keep memory and time in check.
 const MAX_NODES: u32 = 1_000_000;
-const MAX_DEPTH: u32 = 200;
+pub(crate) const MAX_DEPTH: u32 = 200;
 
 pub fn check(package: &mut Package, limits: &Limits, report: &mut Report) {
-    let Some(path) = find(package, report) else {
+    let Some(path) = find(package, NAME, report) else {
         return;
     };
     report.manifest = Some(path.clone());
-    let bytes = match package.read(&path, limits.max_manifest_size) {
+    let Some(text) = read(package, &path, limits, report) else {
+        return;
+    };
+    if let Some(document) = parse(&text, &path, report) {
+        Checker::new(package, &path, &text, report).run(&document);
+    }
+}
+
+/// Reads a manifest of any standard as text, or reports why it can't be read.
+pub(crate) fn read(
+    package: &mut Package,
+    path: &str,
+    limits: &Limits,
+    report: &mut Report,
+) -> Option<String> {
+    let bytes = match package.read(path, limits.max_manifest_size) {
         Ok(bytes) => bytes,
         Err(CopyError::TooLarge) => {
             let message = format!(
                 "The manifest is larger than the limit of {} bytes.",
                 limits.max_manifest_size
             );
-            report.entry_error(Code::ZipLimitExceeded, &path, message);
-            return;
+            report.entry_error(Code::ZipLimitExceeded, path, message);
+            return None;
         }
         // Reading every entry has already reported this.
-        Err(CopyError::Failed(_)) => return,
+        Err(CopyError::Failed(_)) => return None,
     };
-    let text = match decode(&bytes) {
-        Ok(text) => text,
-        Err(message) => {
-            let file = Some(path.as_str());
+    decode(&bytes)
+        .map_err(|message| {
             report.add(
                 Code::ManifestMalformed,
                 Severity::Error,
-                file,
+                Some(path),
                 None,
                 None,
                 message,
             );
-            return;
-        }
-    };
+        })
+        .ok()
+}
+
+/// Parses a manifest of any standard, or reports why it can't be parsed.
+pub(crate) fn parse<'t>(text: &'t str, path: &str, report: &mut Report) -> Option<Document<'t>> {
     let options = ParsingOptions {
         allow_dtd: false,
         nodes_limit: MAX_NODES,
         ..ParsingOptions::default()
     };
-    match Document::parse_with_options(&text, options) {
-        Ok(document) => Checker::new(package, &path, &text, report).run(&document),
+    match Document::parse_with_options(text, options) {
+        Ok(document) => return Some(document),
         Err(roxmltree::Error::DtdDetected) => report.add(
             Code::ManifestInvalid,
             Severity::Error,
-            Some(&path),
-            text.find("<!DOCTYPE")
-                .map(|at| Lines::new(&text).number(at)),
+            Some(path),
+            text.find("<!DOCTYPE").map(|at| Lines::new(text).number(at)),
             Some("DOCTYPE"),
-            "The manifest has a DOCTYPE. SCORM 1.2 manifests use XML schemas instead, and Track \
+            "The manifest has a DOCTYPE. Course manifests use XML schemas instead, and Track \
              doesn't read a DOCTYPE because it can be used to attack the reader."
                 .into(),
         ),
         Err(roxmltree::Error::NodesLimitReached) => {
             let message = format!("The manifest has more than {MAX_NODES} elements.");
-            report.entry_error(Code::ManifestInvalid, &path, message);
+            report.entry_error(Code::ManifestInvalid, path, message);
         }
         Err(error) => report.add(
             Code::ManifestMalformed,
             Severity::Error,
-            Some(&path),
+            Some(path),
             Some(error.pos().row),
             None,
             format!("The manifest is not well-formed XML: {error}."),
         ),
     }
+    None
 }
 
-/// Finds the manifest, and reports it if it's in the wrong place.
-fn find(package: &Package, report: &mut Report) -> Option<String> {
-    match package.lookup(NAME) {
-        Lookup::Exact { .. } => return Some(NAME.into()),
+/// Finds the manifest called `name`, and reports it if it's in the wrong place.
+pub(crate) fn find(package: &Package, name: &str, report: &mut Report) -> Option<String> {
+    match package.lookup(name) {
+        Lookup::Exact { .. } => return Some(name.into()),
         Lookup::OtherCase(actual) => {
             let actual = actual.to_string();
-            let message = format!("The manifest is named \"{actual}\" but must be \"{NAME}\".");
+            let message = format!("The manifest is named \"{actual}\" but must be \"{name}\".");
             report.entry_error(Code::FileCaseMismatch, &actual, message);
             return Some(actual);
         }
@@ -104,7 +120,7 @@ fn find(package: &Package, report: &mut Report) -> Option<String> {
     }
     let nested = package
         .paths()
-        .filter(|path| path.rsplit('/').next() == Some(NAME))
+        .filter(|path| path.rsplit('/').next() == Some(name))
         .min_by_key(|path| (path.matches('/').count(), *path))
         .map(str::to_string);
     match &nested {
@@ -120,8 +136,10 @@ fn find(package: &Package, report: &mut Report) -> Option<String> {
             Severity::Error,
             None,
             None,
-            Some(NAME),
-            format!("The package has no {NAME}, so an LMS can't import it."),
+            Some(name),
+            format!(
+                "The package has no {NAME}, cmi5.xml or tincan.xml, so an LMS can't import it."
+            ),
         ),
     }
     nested
@@ -168,14 +186,14 @@ fn declared_encoding(bytes: &[u8]) -> Option<String> {
 }
 
 /// Turns byte offsets into line numbers.
-struct Lines(Vec<usize>);
+pub(crate) struct Lines(Vec<usize>);
 
 impl Lines {
-    fn new(text: &str) -> Self {
+    pub(crate) fn new(text: &str) -> Self {
         Self(text.match_indices('\n').map(|(at, _)| at).collect())
     }
 
-    fn number(&self, offset: usize) -> u32 {
+    pub(crate) fn number(&self, offset: usize) -> u32 {
         let before = self.0.partition_point(|&newline| newline < offset);
         u32::try_from(before + 1).unwrap_or(u32::MAX)
     }
@@ -1126,6 +1144,7 @@ impl<'a> Checker<'a> {
             max_time_allowed: adlcp("maxtimeallowed"),
             time_limit_action: adlcp("timelimitaction"),
             data_from_lms: adlcp("datafromlms"),
+            activity: None,
         })
     }
 }
@@ -1139,7 +1158,7 @@ struct Identifiers<'n> {
 }
 
 /// The first element nested deeper than [`MAX_DEPTH`].
-fn too_deep<'n, 'i>(document: &'n Document<'i>) -> Option<Node<'n, 'i>> {
+pub(crate) fn too_deep<'n, 'i>(document: &'n Document<'i>) -> Option<Node<'n, 'i>> {
     let mut depths = HashMap::from([(document.root().id(), 0)]);
     document.descendants().find(|node| {
         let depth = node.parent().map_or(0, |parent| depths[&parent.id()] + 1);
@@ -1148,7 +1167,7 @@ fn too_deep<'n, 'i>(document: &'n Document<'i>) -> Option<Node<'n, 'i>> {
     })
 }
 
-fn text(node: Node) -> String {
+pub(crate) fn text(node: Node) -> String {
     node.children()
         .filter(Node::is_text)
         .filter_map(|child| child.text())

@@ -1,13 +1,16 @@
-//! Checks SCORM 1.2 course packages before OpenStage Track plays them.
+//! Checks SCORM, cmi5 and xAPI course packages before OpenStage Track plays them.
 //!
 //! [`inspect_file`] reads a zip without writing anything to disk and returns a
 //! [`Report`]: what is wrong with the package, and what it can launch.
 //! [`extract_file`] unpacks a package for the local player. Both treat the
 //! package as hostile input and work within [`Limits`].
 
+mod cmi5;
 mod manifest;
 mod package;
 mod paths;
+mod structure;
+mod tincan;
 
 use std::{io, path::Path};
 
@@ -61,6 +64,8 @@ pub enum Code {
     LaunchMissing,
     /// The launch file is present but empty.
     LaunchNotLoadable,
+    /// The launch address already uses a name that the launch itself adds.
+    LaunchParameterConflict,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +128,38 @@ pub struct LaunchItem {
     pub max_time_allowed: Option<String>,
     pub time_limit_action: Option<String>,
     pub data_from_lms: Option<String>,
+    /// Present for cmi5 and xAPI. There, `identifier` is the activity's ID and
+    /// `organization` the course's.
+    pub activity: Option<ActivityDetails>,
+}
+
+/// What cmi5 and xAPI packages say about launching an activity.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityDetails {
+    /// `AnyWindow` or `OwnWindow`.
+    pub launch_method: Option<String>,
+    /// The cmi5 rule for when the activity counts as satisfied.
+    pub move_on: Option<String>,
+    pub launch_parameters: Option<String>,
+    pub entitlement_key: Option<String>,
+    /// Places in [`CourseDetails::blocks`] of the blocks around the activity,
+    /// outermost first.
+    pub blocks: Vec<usize>,
+}
+
+/// The course that a cmi5 or xAPI package describes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CourseDetails {
+    pub identifier: String,
+    pub title: Option<String>,
+    /// Every cmi5 block, in the order of the course structure.
+    pub blocks: Vec<BlockDetails>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlockDetails {
+    pub identifier: String,
+    pub title: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +173,8 @@ pub struct Report {
     pub default_organization: Option<String>,
     /// Launchable items, in manifest order.
     pub items: Vec<LaunchItem>,
+    /// Present for cmi5 and xAPI.
+    pub course: Option<CourseDetails>,
 }
 
 impl Report {
@@ -214,7 +253,11 @@ pub fn inspect_file_with(path: impl AsRef<Path>, limits: &Limits) -> io::Result<
     let file = package::open_file(path.as_ref())?;
     let mut report = Report::default();
     if let Some(mut package) = package::Package::open(file, limits, &mut report) {
-        manifest::check(&mut package, limits, &mut report);
+        match structure::choose(&package) {
+            Standard::Cmi5 => cmi5::check(&mut package, limits, &mut report),
+            Standard::Xapi => tincan::check(&mut package, limits, &mut report),
+            _ => manifest::check(&mut package, limits, &mut report),
+        }
     }
     Ok(report)
 }

@@ -1,7 +1,7 @@
 // A release build on Windows opens no console window beside the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use openstage_open_course::{Opened, Track, Update};
+use openstage_open_course::{Opened, StatementEntry, Track, Update};
 use tauri::webview::NewWindowResponse;
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, Url, WebviewWindow, WebviewWindowBuilder,
@@ -60,6 +60,36 @@ fn end_course(track: State<Track>) {
     track.end();
 }
 
+#[tauri::command(async)]
+fn course_statements(track: State<Track>, first: usize) -> Vec<StatementEntry> {
+    track.statements(first)
+}
+
+/// Asks where to save statements. Returns how many were saved, or nothing if the person cancels.
+#[tauri::command(async)]
+fn export_statements(
+    window: WebviewWindow,
+    track: State<Track>,
+    indexes: Vec<usize>,
+) -> Result<Option<usize>, String> {
+    let file = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Export statements")
+        .set_file_name("statements.json")
+        .add_filter("JSON", &["json"])
+        .blocking_save_file();
+    let Some(file) = file else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    track
+        .export_statements(&indexes, &path)
+        .map(Some)
+        .map_err(|error| error.to_string())
+}
+
 /// Whether the window may go to an address. A course sits in a frame, and without this it could replace the whole window.
 fn may_navigate(url: &Url) -> bool {
     let own = match url.scheme() {
@@ -92,7 +122,9 @@ fn main() {
             open_package,
             play,
             course_update,
-            end_course
+            end_course,
+            course_statements,
+            export_statements
         ])
         .setup(|app| {
             let config = &app.config().app.windows[0];

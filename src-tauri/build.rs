@@ -7,6 +7,8 @@ fn main() {
         "play",
         "course_update",
         "end_course",
+        "course_statements",
+        "export_statements",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))
         .expect("the build settings are not valid");

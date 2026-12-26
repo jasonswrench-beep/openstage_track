@@ -1,4 +1,4 @@
-//! Plays an unpacked SCORM 1.2 package from a server that only this computer
+//! Plays an unpacked SCORM 1.2, cmi5 or xAPI package from a server that only this computer
 //! can reach, and records every call the course makes.
 //!
 //! ```no_run
@@ -15,6 +15,7 @@
 
 mod http;
 mod log;
+mod lrs;
 mod session;
 mod timespan;
 
@@ -27,6 +28,8 @@ use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 
 pub use log::{CallRecord, LogEntry, Record, Warning};
+use lrs::Lrs;
+pub use lrs::{Activity, Block, Course, Kind, MoveOn, Source, StatementEntry};
 pub use session::DataSnapshot;
 use session::Session;
 
@@ -104,6 +107,7 @@ pub struct TrackServer {
     address: SocketAddr,
     base_url: String,
     session: Arc<Session>,
+    lrs: Arc<Lrs>,
     /// `None` only while dropping.
     runtime: Option<Runtime>,
 }
@@ -123,8 +127,15 @@ impl TrackServer {
         listener.set_nonblocking(true)?;
         let address = listener.local_addr()?;
         let token = random_token()?;
+        let lrs = Arc::new(Lrs::new(settings.clone(), &address.to_string(), &token));
         let session = Arc::new(Session::new(settings));
-        let app = http::router(root, address, &token, Arc::clone(&session));
+        let app = http::router(
+            root,
+            address,
+            &token,
+            Arc::clone(&session),
+            Arc::clone(&lrs),
+        );
 
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -141,6 +152,7 @@ impl TrackServer {
             address,
             base_url: format!("http://{address}/{token}/"),
             session,
+            lrs,
             runtime: Some(runtime),
         })
     }
@@ -169,10 +181,37 @@ impl TrackServer {
         Ok(format!("{}player", self.base_url))
     }
 
+    /// Chooses an activity of a cmi5 or xAPI course and returns the address to
+    /// load in the course view. `activity` is its place in the course.
+    ///
+    /// The launch begins when the page loads. It belongs to the learner's
+    /// current registration, which covers the whole course, unless
+    /// `new_registration` asks to start the course over. A server plays one
+    /// course, so pass the same one every time.
+    pub fn launch_activity(
+        &self,
+        course: &Arc<Course>,
+        activity: usize,
+        new_registration: bool,
+    ) -> io::Result<String> {
+        let problem = match course.activities.get(activity) {
+            None => Err("the course has no such activity".into()),
+            Some(activity) => http::check_launch_path(&activity.launch),
+        };
+        problem.map_err(|problem| io::Error::new(io::ErrorKind::InvalidInput, problem))?;
+        self.lrs
+            .select(Arc::clone(course), activity, new_registration);
+        Ok(format!("{}activity", self.base_url))
+    }
+
     /// Call after closing the course view. A page that closes normally reports
     /// it by itself, so this matters only when the view was killed.
     pub fn end_launch(&self) {
         if let Some(runtime) = &self.runtime {
+            if let Some(launch) = self.lrs.close_current() {
+                let lrs = Arc::clone(&self.lrs);
+                runtime.spawn(async move { lrs.settle(launch).await });
+            }
             if let Some(launch) = self.session.close_current() {
                 let session = Arc::clone(&self.session);
                 runtime.spawn(async move { session.settle(launch).await });
@@ -187,18 +226,34 @@ impl TrackServer {
 
     /// Entries whose `index` is `first` or later.
     pub fn log_from(&self, first: usize) -> Vec<LogEntry> {
-        self.session.log_from(first)
+        if self.lrs.is_in_use() {
+            self.lrs.log_from(first)
+        } else {
+            self.session.log_from(first)
+        }
     }
 
     /// Current data-model values of the latest launch.
     pub fn data(&self) -> DataSnapshot {
-        self.session.data()
+        if self.lrs.is_in_use() {
+            self.lrs.data()
+        } else {
+            self.session.data()
+        }
+    }
+
+    /// Statements that reached the record store, accepted or refused, from the
+    /// one whose `index` is `first` on.
+    pub fn statements_from(&self, first: usize) -> Vec<StatementEntry> {
+        self.lrs.statements_from(first)
     }
 
     /// Runs `listener` after the log or the data changes. It is called from a
     /// server thread, so it should return quickly. Replaces any earlier one.
     pub fn on_update(&self, listener: impl Fn() + Send + Sync + 'static) {
-        self.session.set_listener(Arc::new(listener));
+        let listener = Arc::new(listener);
+        self.lrs.set_listener(listener.clone());
+        self.session.set_listener(listener);
     }
 }
 

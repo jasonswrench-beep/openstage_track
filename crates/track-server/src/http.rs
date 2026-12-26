@@ -3,16 +3,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::body::{Body, Bytes};
-use axum::extract::{DefaultBodyLimit, Path as UrlPath, Request, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::extract::{DefaultBodyLimit, Path as UrlPath, RawQuery, Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use percent_encoding::percent_decode_str;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
+use crate::lrs::{self, parse_query, Lrs};
 use crate::session::{LaunchInfo, Message, Session};
 
 /// Far above anything a course should send in one go.
@@ -24,13 +25,21 @@ struct App {
     /// Where the package is served, for example "/<token>/course/".
     course_base: Arc<str>,
     session: Arc<Session>,
+    lrs: Arc<Lrs>,
 }
 
-pub fn router(root: PathBuf, address: SocketAddr, token: &str, session: Arc<Session>) -> Router {
+pub fn router(
+    root: PathBuf,
+    address: SocketAddr,
+    token: &str,
+    session: Arc<Session>,
+    lrs: Arc<Lrs>,
+) -> Router {
     let app = App {
         root: Arc::new(root),
         course_base: format!("/{token}/course/").into(),
         session,
+        lrs,
     };
     let host: Arc<str> = address.to_string().into();
     Router::new()
@@ -42,6 +51,25 @@ pub fn router(root: PathBuf, address: SocketAddr, token: &str, session: Arc<Sess
         .route(&format!("/{token}/start"), post(start))
         .route(&format!("/{token}/launches/{{launch}}/calls"), post(calls))
         .route(&format!("/{token}/course/{{*path}}"), get(course_file))
+        .route(
+            &format!("/{token}/activity"),
+            get(|| async { Html(include_str!("../assets/activity.html")) }),
+        )
+        .route(&format!("/{token}/activity.js"), get(activity_script))
+        .route(
+            &format!("/{token}/activity/closed"),
+            get(|| async { Html(include_str!("../assets/closed.html")) }),
+        )
+        .route(&format!("/{token}/activity/start"), post(start_activity))
+        .route(
+            &format!("/{token}/activity/launches/{{launch}}/closing"),
+            post(close_activity),
+        )
+        .route(
+            &format!("/{token}/activity/fetch/{{key}}"),
+            any(fetch_token),
+        )
+        .route(&format!("/{token}/xapi/{{*resource}}"), any(record_store))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(middleware::from_fn_with_state(host, guard))
         .with_state(app)
@@ -100,6 +128,82 @@ async fn calls(
             StatusCode::NO_CONTENT
         }
     }
+}
+
+async fn activity_script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../assets/activity.js"),
+    )
+}
+
+/// Takes the body for the same reason as [`start`].
+async fn start_activity(
+    State(app): State<App>,
+    _body: Bytes,
+) -> Result<Json<lrs::LaunchInfo>, StatusCode> {
+    app.lrs.start().await.map(Json).ok_or(StatusCode::CONFLICT)
+}
+
+async fn close_activity(
+    State(app): State<App>,
+    UrlPath(launch): UrlPath<usize>,
+    _body: Bytes,
+) -> StatusCode {
+    if let Some(launch) = app.lrs.close(launch) {
+        tokio::spawn(async move { app.lrs.settle(launch).await });
+    }
+    StatusCode::NO_CONTENT
+}
+
+async fn fetch_token(
+    State(app): State<App>,
+    UrlPath(key): UrlPath<String>,
+    method: Method,
+    _body: Bytes,
+) -> Response {
+    respond(app.lrs.fetch(&key, method.as_str()))
+}
+
+async fn record_store(
+    State(app): State<App>,
+    UrlPath(resource): UrlPath<String>,
+    RawQuery(query): RawQuery,
+    method: Method,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let Some(query) = parse_query(query.as_deref().unwrap_or_default()) else {
+        let message = "The address repeats a parameter or is not UTF-8.";
+        return (StatusCode::BAD_REQUEST, message).into_response();
+    };
+    let headers = headers
+        .iter()
+        .map(|(name, value)| {
+            let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
+            (name.as_str().to_string(), value)
+        })
+        .collect();
+    respond(app.lrs.handle(lrs::Request {
+        method: method.as_str().into(),
+        resource: resource.trim_end_matches('/').into(),
+        query,
+        headers,
+        body: body.into(),
+    }))
+}
+
+fn respond(answer: lrs::Response) -> Response {
+    let mut response = Response::new(Body::from(answer.body));
+    *response.status_mut() =
+        StatusCode::from_u16(answer.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    for (name, value) in answer.headers {
+        // Fails only for a content type that could not have arrived as a header.
+        if let Ok(value) = HeaderValue::from_str(&value) {
+            response.headers_mut().insert(name, value);
+        }
+    }
+    response
 }
 
 async fn course_file(State(app): State<App>, request: Request) -> Response {

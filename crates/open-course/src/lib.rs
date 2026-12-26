@@ -3,12 +3,15 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use openstage_inspect::{Limits, Report};
+use openstage_inspect::{Limits, Report, Standard};
 use serde::Serialize;
 use tempfile::TempDir;
-use track_server::{DataSnapshot, LogEntry, Sco, Settings, TrackServer};
+pub use track_server::StatementEntry;
+use track_server::{
+    Activity, Block, Course, DataSnapshot, Kind, LogEntry, MoveOn, Sco, Settings, TrackServer,
+};
 
 /// What the window shows after opening a package. All text comes from the
 /// package, so show it as text and never as HTML.
@@ -37,6 +40,8 @@ struct OpenPackage {
 struct Player {
     // Fields drop in this order, so the server stops before its folder goes.
     server: TrackServer,
+    /// Present for cmi5 and xAPI, which the server launches in another way.
+    course: Option<Arc<Course>>,
     _folder: TempDir,
 }
 
@@ -74,7 +79,7 @@ impl Track {
             let reason = "Track found no lesson to open in this package.";
             (None, Some(reason.to_string()))
         } else {
-            match Player::start(&package) {
+            match Player::start(&package, &report) {
                 Ok(player) => {
                     player.server.on_update(on_update);
                     (Some(player), None)
@@ -95,10 +100,14 @@ impl Track {
 
     /// Returns the address that plays an item, given its place in
     /// `report.items`. It continues the item's attempt unless `new_attempt`.
+    /// In a cmi5 or xAPI course, a new attempt starts the whole course over.
     pub fn play(&self, item: usize, new_attempt: bool) -> io::Result<String> {
         let open = lock(&self.open);
         let package = open.as_ref().ok_or_else(nothing_open)?;
         let player = package.player.as_ref().ok_or_else(nothing_open)?;
+        if let Some(course) = &player.course {
+            return player.server.launch_activity(course, item, new_attempt);
+        }
         let item = package.report.items.get(item).ok_or_else(nothing_open)?;
         let sco = Sco {
             id: item.identifier.clone(),
@@ -130,6 +139,31 @@ impl Track {
         })
     }
 
+    /// Statements that a cmi5 or xAPI course sent and those that Track wrote as
+    /// the LMS, from the one whose `index` is `first` on. Refused ones are here
+    /// too, with their problems.
+    pub fn statements(&self, first: usize) -> Vec<StatementEntry> {
+        let open = lock(&self.open);
+        let player = open.as_ref().and_then(|package| package.player.as_ref());
+        player.map_or_else(Vec::new, |player| player.server.statements_from(first))
+    }
+
+    /// Saves the statements with these `index`es to a file, as the JSON list
+    /// that other record stores import. Returns how many there were: refused
+    /// ones are left out, because no store would hold them.
+    pub fn export_statements(&self, indexes: &[usize], file: &Path) -> io::Result<usize> {
+        let entries = self.statements(0);
+        let statements: Vec<_> = entries
+            .iter()
+            .filter(|entry| entry.accepted && indexes.contains(&entry.index))
+            .map(|entry| &entry.statement)
+            .collect();
+        let mut json = serde_json::to_vec_pretty(&statements)?;
+        json.push(b'\n');
+        std::fs::write(file, json)?;
+        Ok(statements.len())
+    }
+
     /// Ends the launch if the course view went away without reporting it.
     pub fn end(&self) {
         let open = lock(&self.open);
@@ -145,7 +179,7 @@ impl Track {
 }
 
 impl Player {
-    fn start(package: &Path) -> Result<Self, String> {
+    fn start(package: &Path, report: &Report) -> Result<Self, String> {
         let folder = tempfile::Builder::new()
             .prefix("openstage-track-")
             .tempdir()
@@ -156,9 +190,51 @@ impl Player {
             .map_err(|error| format!("Track could not start its local server: {error}."))?;
         Ok(Self {
             server,
+            course: course(report).map(Arc::new),
             _folder: folder,
         })
     }
+}
+
+/// The course as the server launches it, if the package is cmi5 or xAPI.
+fn course(report: &Report) -> Option<Course> {
+    let kind = match report.standard? {
+        Standard::Cmi5 => Kind::Cmi5,
+        Standard::Xapi => Kind::Xapi,
+        _ => return None,
+    };
+    let details = report.course.as_ref()?;
+    let titled = |title: &Option<String>, id: &str| title.clone().unwrap_or_else(|| id.to_string());
+    let activities = report.items.iter().map(|item| {
+        let details = item.activity.clone().unwrap_or_default();
+        let score = item.mastery_score.as_deref();
+        Activity {
+            id: item.identifier.clone(),
+            title: titled(&item.title, &item.identifier),
+            launch: item.href.clone(),
+            move_on: details
+                .move_on
+                .as_deref()
+                .map(MoveOn::parse)
+                .unwrap_or_default(),
+            mastery_score: score.and_then(|score| score.trim().parse().ok()),
+            launch_parameters: details.launch_parameters,
+            entitlement_key: details.entitlement_key,
+            own_window: details.launch_method.as_deref() == Some("OwnWindow"),
+            blocks: details.blocks,
+        }
+    });
+    let blocks = details.blocks.iter().map(|block| Block {
+        id: block.identifier.clone(),
+        title: titled(&block.title, &block.identifier),
+    });
+    Some(Course {
+        kind,
+        id: details.identifier.clone(),
+        title: titled(&details.title, &details.identifier),
+        activities: activities.collect(),
+        blocks: blocks.collect(),
+    })
 }
 
 fn nothing_open() -> io::Error {

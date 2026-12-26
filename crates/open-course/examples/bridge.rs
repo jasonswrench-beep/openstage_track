@@ -29,6 +29,17 @@ fn main() -> io::Result<()> {
                 .play(number("item"), args["newAttempt"] == true)
                 .map(|url| json!(url)),
             "course_update" => Ok(json!(track.update(number("first")))),
+            "course_statements" => Ok(json!(track.statements(number("first")))),
+            // The path stands in for the file dialog here too.
+            "export_statements" => {
+                let indexes: Vec<usize> = serde_json::from_value(args["indexes"].clone())?;
+                match args["path"].as_str() {
+                    Some(path) => track
+                        .export_statements(&indexes, path.as_ref())
+                        .map(|count| json!(count)),
+                    None => Ok(Value::Null),
+                }
+            }
             "end_course" => {
                 track.end();
                 Ok(Value::Null)
