@@ -1,0 +1,452 @@
+{
+  "standard": "SCORM 1.2",
+  "sessions": {
+    "clean": [
+      ["LMSInitialize", ""],
+      ["LMSGetValue", "cmi.core.student_name"],
+      ["LMSSetValue", "cmi.core.score.raw", "90"],
+      ["LMSSetValue", "cmi.core.lesson_status", "completed"],
+      ["LMSSetValue", "cmi.core.session_time", "0000:01:00"],
+      ["LMSCommit", ""],
+      ["LMSFinish", ""]
+    ],
+    "lesson-one": [
+      ["LMSInitialize", ""],
+      ["LMSSetValue", "cmi.core.score.raw", "85"],
+      ["LMSSetValue", "cmi.core.lesson_status", "completed"],
+      ["LMSFinish", ""]
+    ],
+    "lesson-two": [
+      ["LMSInitialize", ""],
+      ["LMSSetValue", "cmi.core.score.raw", "70"],
+      ["LMSSetValue", "cmi.core.lesson_status", "completed"],
+      ["LMSFinish", ""]
+    ],
+    "suspend-data-too-long": [
+      ["LMSInitialize", ""],
+      ["LMSGetValue", "cmi.core.student_name"],
+      ["LMSSetValue", "cmi.core.score.raw", "90"],
+      ["LMSSetValue", "cmi.core.lesson_status", "completed"],
+      ["LMSSetValue", "cmi.core.session_time", "0000:01:00"],
+      [
+        "LMSSetValue",
+        "cmi.suspend_data",
+        { "repeat": "x", "times": 4097 }
+      ],
+      ["LMSCommit", ""],
+      ["LMSFinish", ""]
+    ],
+    "lesson-location-too-long": [
+      ["LMSInitialize", ""],
+      ["LMSGetValue", "cmi.core.student_name"],
+      ["LMSSetValue", "cmi.core.score.raw", "90"],
+      ["LMSSetValue", "cmi.core.lesson_status", "completed"],
+      ["LMSSetValue", "cmi.core.session_time", "0000:01:00"],
+      [
+        "LMSSetValue",
+        "cmi.core.lesson_location",
+        { "repeat": "x", "times": 256 }
+      ],
+      ["LMSCommit", ""],
+      ["LMSFinish", ""]
+    ],
+    "score-out-of-range": [
+      ["LMSInitialize", ""],
+      ["LMSGetValue", "cmi.core.student_name"],
+      ["LMSSetValue", "cmi.core.score.raw", "150"],
+      ["LMSSetValue", "cmi.core.lesson_status", "completed"],
+      ["LMSSetValue", "cmi.core.session_time", "0000:01:00"],
+      ["LMSCommit", ""],
+      ["LMSFinish", ""]
+    ],
+    "no-finish": [
+      ["LMSInitialize", ""],
+      ["LMSGetValue", "cmi.core.student_name"],
+      ["LMSSetValue", "cmi.core.score.raw", "90"],
+      ["LMSSetValue", "cmi.core.lesson_status", "completed"],
+      ["LMSSetValue", "cmi.core.session_time", "0000:01:00"],
+      ["LMSCommit", ""]
+    ]
+  },
+  "packages": [
+    {
+      "package": "good/single-sco.zip",
+      "about": "One lesson and one handout. Every broken package starts from this one.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "ITEM-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "good/multiple-scos.zip",
+      "about": "Nested items, two lessons, an asset item, shared files through a dependency, `xml:base` on two levels, and all five ADL item elements.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "ITEM-1", "launch": "course/lessons/one/index.html", "session": "lesson-one" },
+        { "item": "ITEM-2", "launch": "course/lessons/two/index.html", "session": "lesson-two" },
+        { "item": "ITEM-3", "launch": "course/handout.html", "session": null }
+      ]
+    },
+    {
+      "package": "good/launch-parameters.zip",
+      "about": "An item with launch parameters, which are not part of the file name.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "ITEM-1", "launch": "index.html?lesson=1&mode=full", "session": "clean" }
+      ]
+    },
+    {
+      "package": "good/spaces-in-names.zip",
+      "about": "A file name with a space, written as `%20` in the manifest.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "ITEM-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "good/accented-names.zip",
+      "about": "A file name with accents, percent-encoded in the manifest and UTF-8 in the zip.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "ITEM-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "good/external-link.zip",
+      "about": "A resource on another website, which is not a missing file.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "ITEM-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "good/compressed-with-folders.zip",
+      "about": "Compressed entries and separate folder entries. The other packages store files uncompressed.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "ITEM-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "good/byte-order-mark.zip",
+      "about": "A manifest that starts with a UTF-8 byte order mark, as some Windows tools write it.",
+      "inspection": [],
+      "runtime": [],
+      "launches": [
+        { "item": "ITEM-1", "launch": "index.html", "session": "clean" }
+      ]
+    },
+    {
+      "package": "broken/zip-truncated.zip",
+      "about": "The second half of the zip is cut off.",
+      "inspection": [
+        { "code": "zip-invalid", "subject": "whole package", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/zip-not-a-zip.zip",
+      "about": "A web page renamed to `.zip`.",
+      "inspection": [
+        { "code": "zip-invalid", "subject": "whole package", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/zip-unsafe-path.zip",
+      "about": "An extra entry that would unpack outside the package folder.",
+      "inspection": [
+        { "code": "zip-unsafe-path", "subject": "../outside.html", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/zip-backslash-path.zip",
+      "about": "A zip entry that uses a backslash as the folder separator.",
+      "inspection": [
+        { "code": "path-illegal-character", "subject": "extras\\handout.html", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/manifest-missing.zip",
+      "about": "There is no `imsmanifest.xml` anywhere.",
+      "inspection": [
+        { "code": "manifest-missing", "subject": "imsmanifest.xml", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/manifest-in-subfolder.zip",
+      "about": "The whole course sits one folder down.",
+      "inspection": [
+        { "code": "manifest-not-at-root", "subject": "course/imsmanifest.xml", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/manifest-wrong-case.zip",
+      "about": "The manifest is named `IMSManifest.xml`.",
+      "inspection": [
+        { "code": "file-case-mismatch", "subject": "IMSManifest.xml", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/manifest-malformed.zip",
+      "about": "A `<title>` is never closed. The parser notices at the next closing tag.",
+      "inspection": [
+        { "code": "manifest-malformed", "subject": "</item>", "file": "imsmanifest.xml", "line": 14 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/manifest-elements-out-of-order.zip",
+      "about": "`<resources>` comes before `<organizations>`.",
+      "inspection": [
+        { "code": "manifest-invalid", "subject": "resources", "file": "imsmanifest.xml", "line": 9 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/manifest-resource-type-missing.zip",
+      "about": "A resource has no `type` attribute.",
+      "inspection": [
+        { "code": "manifest-invalid", "subject": "RES-2", "file": "imsmanifest.xml", "line": 25 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/manifest-scormtype-wrong-case.zip",
+      "about": "`adlcp:scormtype` is `SCO` instead of `sco`.",
+      "inspection": [
+        { "code": "manifest-invalid", "subject": "RES-1", "file": "imsmanifest.xml", "line": 18 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/metadata-missing.zip",
+      "about": "The manifest has no `<metadata>`, so nothing states the SCORM version.",
+      "inspection": [
+        { "code": "metadata-missing", "subject": "metadata", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/identifier-duplicate-item.zip",
+      "about": "Two items share one identifier.",
+      "inspection": [
+        { "code": "identifier-duplicate", "subject": "ITEM-1", "file": "imsmanifest.xml", "line": 15 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/identifier-duplicate-across-elements.zip",
+      "about": "An item reuses the identifier of the manifest itself.",
+      "inspection": [
+        { "code": "identifier-duplicate", "subject": "MANIFEST-1", "file": "imsmanifest.xml", "line": 12 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/identifier-starts-with-digit.zip",
+      "about": "An identifier starts with a digit.",
+      "inspection": [
+        { "code": "identifier-invalid", "subject": "1-ITEM", "file": "imsmanifest.xml", "line": 12 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/identifier-contains-space.zip",
+      "about": "An identifier contains a space.",
+      "inspection": [
+        { "code": "identifier-invalid", "subject": "ITEM 1", "file": "imsmanifest.xml", "line": 12 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/reference-item-unresolved.zip",
+      "about": "An item points at a resource that does not exist.",
+      "inspection": [
+        { "code": "reference-unresolved", "subject": "RES-9", "file": "imsmanifest.xml", "line": 15 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/reference-dependency-unresolved.zip",
+      "about": "A dependency points at a resource that does not exist.",
+      "inspection": [
+        { "code": "reference-unresolved", "subject": "RES-9", "file": "imsmanifest.xml", "line": 23 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/reference-default-organization-unresolved.zip",
+      "about": "The default organization does not exist.",
+      "inspection": [
+        { "code": "reference-unresolved", "subject": "ORG-9", "file": "imsmanifest.xml", "line": 9 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/file-missing.zip",
+      "about": "A listed file is not in the zip.",
+      "inspection": [
+        { "code": "file-missing", "subject": "extras/handout.html", "file": "imsmanifest.xml", "line": 26 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/file-missing-launch.zip",
+      "about": "The launch file is not in the zip.",
+      "inspection": [
+        { "code": "file-missing", "subject": "index.html", "file": "imsmanifest.xml", "line": 19 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/file-wrong-case.zip",
+      "about": "The zip has `extras/Handout.html`.",
+      "inspection": [
+        { "code": "file-case-mismatch", "subject": "extras/handout.html", "file": "imsmanifest.xml", "line": 26 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/file-wrong-case-folder.zip",
+      "about": "The zip has `Extras/handout.html`.",
+      "inspection": [
+        { "code": "file-case-mismatch", "subject": "extras/handout.html", "file": "imsmanifest.xml", "line": 26 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/file-wrong-case-launch.zip",
+      "about": "The zip has `Index.html`.",
+      "inspection": [
+        { "code": "file-case-mismatch", "subject": "index.html", "file": "imsmanifest.xml", "line": 19 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/path-too-long.zip",
+      "about": "A path of 324 characters, past the 260 that Windows allows by default.",
+      "inspection": [
+        { "code": "path-too-long", "subject": "a-folder-name-that-is-exactly-fifty-characters-long/a-folder-name-that-is-exactly-fifty-characters-long/a-folder-name-that-is-exactly-fifty-characters-long/a-folder-name-that-is-exactly-fifty-characters-long/a-folder-name-that-is-exactly-fifty-characters-long/a-folder-name-that-is-exactly-fifty-characters-long/handout.html", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/path-illegal-character.zip",
+      "about": "A file name contains a colon, which Windows does not allow.",
+      "inspection": [
+        { "code": "path-illegal-character", "subject": "extras/part:1.html", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/launch-no-href.zip",
+      "about": "The lesson's resource names no launch file.",
+      "inspection": [
+        { "code": "launch-missing", "subject": "RES-1", "file": "imsmanifest.xml", "line": 18 }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/launch-no-item.zip",
+      "about": "No item points at a resource, so nothing can be launched.",
+      "inspection": [
+        { "code": "launch-missing", "subject": "ORG-1", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/launch-file-empty.zip",
+      "about": "The launch file is there but has no content.",
+      "inspection": [
+        { "code": "launch-not-loadable", "subject": "index.html", "file": null, "line": null }
+      ],
+      "runtime": null,
+      "launches": null
+    },
+    {
+      "package": "broken/runtime-suspend-data-too-long.zip",
+      "about": "Suspend data of 4,097 characters. The limit is 4,096.",
+      "inspection": [],
+      "runtime": [
+        { "code": "value-too-long", "subject": "cmi.suspend_data", "file": null, "line": null }
+      ],
+      "launches": [
+        { "item": "ITEM-1", "launch": "index.html", "session": "suspend-data-too-long" }
+      ]
+    },
+    {
+      "package": "broken/runtime-lesson-location-too-long.zip",
+      "about": "A lesson location of 256 characters. The limit is 255.",
+      "inspection": [],
+      "runtime": [
+        { "code": "value-too-long", "subject": "cmi.core.lesson_location", "file": null, "line": null }
+      ],
+      "launches": [
+        { "item": "ITEM-1", "launch": "index.html", "session": "lesson-location-too-long" }
+      ]
+    },
+    {
+      "package": "broken/runtime-score-out-of-range.zip",
+      "about": "A score of 150. The range is 0 to 100.",
+      "inspection": [],
+      "runtime": [
+        { "code": "value-out-of-range", "subject": "cmi.core.score.raw", "file": null, "line": null }
+      ],
+      "launches": [
+        { "item": "ITEM-1", "launch": "index.html", "session": "score-out-of-range" }
+      ]
+    },
+    {
+      "package": "broken/runtime-no-finish.zip",
+      "about": "The course never calls `LMSFinish`.",
+      "inspection": [],
+      "runtime": [
+        { "code": "finish-missing", "subject": "LMSFinish", "file": null, "line": null }
+      ],
+      "launches": [
+        { "item": "ITEM-1", "launch": "index.html", "session": "no-finish" }
+      ]
+    }
+  ]
+}
