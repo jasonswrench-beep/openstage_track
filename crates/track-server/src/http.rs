@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, Path as UrlPath, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
@@ -76,7 +76,9 @@ async fn player_script() -> impl IntoResponse {
     )
 }
 
-async fn start(State(app): State<App>) -> Result<Json<LaunchInfo>, StatusCode> {
+/// Takes the body, though it is empty JSON, because answering before it has
+/// arrived would make the server drop the connection.
+async fn start(State(app): State<App>, _body: Bytes) -> Result<Json<LaunchInfo>, StatusCode> {
     app.session
         .start(&app.course_base)
         .await

@@ -153,6 +153,28 @@ fn serves_part_of_a_file_for_video() {
     assert!(response.ends_with("\r\n\r\n234"));
 }
 
+/// Answering before the body arrives makes the server drop the connection, and
+/// Windows then discards the answer too.
+#[test]
+fn waits_for_a_request_body_that_arrives_late() {
+    let fixture = fixture();
+    let address = fixture.server.address();
+    let mut stream = TcpStream::connect_timeout(&address, TIMEOUT).unwrap();
+    stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+    let headers = format!(
+        "POST {}start HTTP/1.1\r\nHost: {address}\r\nContent-Length: 2\r\n",
+        fixture.base
+    );
+    write!(stream, "{headers}\r\n").unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    write!(stream, "{{}}").unwrap();
+    // The connection must still work for a second request.
+    write!(stream, "{headers}Connection: close\r\n\r\n{{}}").unwrap();
+    let mut responses = String::new();
+    stream.read_to_string(&mut responses).unwrap();
+    assert_eq!(responses.matches("HTTP/1.1 200 ").count(), 2, "{responses}");
+}
+
 #[test]
 fn rejects_launch_files_outside_the_package() {
     let fixture = fixture();
