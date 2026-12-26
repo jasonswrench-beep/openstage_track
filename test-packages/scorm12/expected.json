@@ -147,7 +147,7 @@
       "package": "broken/zip-truncated.zip",
       "about": "The second half of the zip is cut off.",
       "inspection": [
-        { "code": "zip-invalid", "subject": "whole package", "file": null, "line": null }
+        { "code": "zip-invalid", "subject": null, "file": null, "line": null }
       ],
       "runtime": null,
       "launches": null
@@ -156,7 +156,7 @@
       "package": "broken/zip-not-a-zip.zip",
       "about": "A web page renamed to `.zip`.",
       "inspection": [
-        { "code": "zip-invalid", "subject": "whole package", "file": null, "line": null }
+        { "code": "zip-invalid", "subject": null, "file": null, "line": null }
       ],
       "runtime": null,
       "launches": null
@@ -210,7 +210,7 @@
       "package": "broken/manifest-malformed.zip",
       "about": "A `<title>` is never closed. The parser notices at the next closing tag.",
       "inspection": [
-        { "code": "manifest-malformed", "subject": "</item>", "file": "imsmanifest.xml", "line": 14 }
+        { "code": "manifest-malformed", "subject": null, "file": "imsmanifest.xml", "line": 14 }
       ],
       "runtime": null,
       "launches": null

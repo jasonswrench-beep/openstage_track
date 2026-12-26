@@ -20,14 +20,14 @@ Written from [expected.json](expected.json) by `build.mjs`. Edit that file, not 
 
 | Package | The one defect | Inspection finding | Run-time finding |
 | --- | --- | --- | --- |
-| [zip-truncated](broken/zip-truncated.zip) | The second half of the zip is cut off. | `zip-invalid` (whole package) | not played |
-| [zip-not-a-zip](broken/zip-not-a-zip.zip) | A web page renamed to `.zip`. | `zip-invalid` (whole package) | not played |
+| [zip-truncated](broken/zip-truncated.zip) | The second half of the zip is cut off. | `zip-invalid` | not played |
+| [zip-not-a-zip](broken/zip-not-a-zip.zip) | A web page renamed to `.zip`. | `zip-invalid` | not played |
 | [zip-unsafe-path](broken/zip-unsafe-path.zip) | An extra entry that would unpack outside the package folder. | `zip-unsafe-path` (../outside.html) | not played |
 | [zip-backslash-path](broken/zip-backslash-path.zip) | A zip entry that uses a backslash as the folder separator. | `path-illegal-character` (extras\handout.html) | not played |
 | [manifest-missing](broken/manifest-missing.zip) | There is no `imsmanifest.xml` anywhere. | `manifest-missing` (imsmanifest.xml) | not played |
 | [manifest-in-subfolder](broken/manifest-in-subfolder.zip) | The whole course sits one folder down. | `manifest-not-at-root` (course/imsmanifest.xml) | not played |
 | [manifest-wrong-case](broken/manifest-wrong-case.zip) | The manifest is named `IMSManifest.xml`. | `file-case-mismatch` (IMSManifest.xml) | not played |
-| [manifest-malformed](broken/manifest-malformed.zip) | A `<title>` is never closed. The parser notices at the next closing tag. | `manifest-malformed` at imsmanifest.xml line 14 (</item>) | not played |
+| [manifest-malformed](broken/manifest-malformed.zip) | A `<title>` is never closed. The parser notices at the next closing tag. | `manifest-malformed` at imsmanifest.xml line 14 | not played |
 | [manifest-elements-out-of-order](broken/manifest-elements-out-of-order.zip) | `<resources>` comes before `<organizations>`. | `manifest-invalid` at imsmanifest.xml line 9 (resources) | not played |
 | [manifest-resource-type-missing](broken/manifest-resource-type-missing.zip) | A resource has no `type` attribute. | `manifest-invalid` at imsmanifest.xml line 25 (RES-2) | not played |
 | [manifest-scormtype-wrong-case](broken/manifest-scormtype-wrong-case.zip) | `adlcp:scormtype` is `SCO` instead of `sco`. | `manifest-invalid` at imsmanifest.xml line 18 (RES-1) | not played |

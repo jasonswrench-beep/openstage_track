@@ -414,7 +414,8 @@ const BROKEN = {
 
 function findingText(finding) {
   const where = finding.line ? ` at ${finding.file} line ${finding.line}` : "";
-  return `\`${finding.code}\`${where} (${finding.subject})`;
+  const subject = finding.subject ? ` (${finding.subject})` : "";
+  return `\`${finding.code}\`${where}${subject}`;
 }
 
 function expectedMarkdown({ packages }) {

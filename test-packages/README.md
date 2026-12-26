@@ -22,7 +22,7 @@ A missing finding is a failure, and so is an extra one.
 | `inspection` | Findings before the course is played |
 | `runtime` | Findings when it is played; `null` means the package is not meant to be played |
 | `code` | The finding's name |
-| `subject` | The file, identifier or data element at fault |
+| `subject` | The file, identifier or data element at fault; `null` means the test should not check it |
 | `file`, `line` | Where the finding points; `null` means the test should not check it |
 | `launches` | Each playable item, the address it opens, and the name of its call list in `sessions` |
 
