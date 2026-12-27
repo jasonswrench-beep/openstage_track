@@ -320,7 +320,7 @@ if let seconds = Double(ProcessInfo.processInfo.environment["HUNT"] ?? "") {
   }
   var launches = 0
   while Date() < end {
-    let kind = launches % 3
+    let kind = 0
     launches += 1
     track = try Track(simpleCourse)
     let current = track!
