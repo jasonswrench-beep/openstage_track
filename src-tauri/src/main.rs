@@ -9,11 +9,15 @@ mod mac_guard;
 mod navigation;
 
 use std::path::Path;
+#[cfg(target_os = "macos")]
+use std::time::Duration;
 
 use navigation::may_navigate;
 use openstage_open_course::{Added, Library, Opened, RunStatus, Statements, Track, Update};
 use openstage_scenario::RunResult;
 use tauri::webview::NewWindowResponse;
+#[cfg(target_os = "macos")]
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 
@@ -251,9 +255,27 @@ fn main() {
             // Windows saves a course's downloads by itself. A Mac does it only when told to, in the Downloads folder.
             #[cfg(target_os = "macos")]
             let window = window.on_download(|_, _| true);
+            // VoiceOver reads a window as soon as it shows. If it reads a page that is still loading, WebKit sometimes
+            // keeps an incomplete picture of it, and then every dialog is an empty page to VoiceOver until Track is
+            // started again. So the window shows once its page has loaded.
+            #[cfg(target_os = "macos")]
+            let window = window.visible(false).on_page_load(|window, page| {
+                if page.event() == PageLoadEvent::Finished {
+                    let _ = window.show();
+                }
+            });
             let window = window.build()?;
             #[cfg(target_os = "macos")]
-            window.with_webview(mac::set_up)?;
+            {
+                window.with_webview(mac::set_up)?;
+                // A page that never loads must not leave Track without a window.
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(5));
+                    if !window.is_visible().unwrap_or(false) {
+                        let _ = window.show();
+                    }
+                });
+            }
             #[cfg(not(target_os = "macos"))]
             let _ = window;
             Ok(())

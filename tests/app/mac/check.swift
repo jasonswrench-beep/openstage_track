@@ -56,6 +56,27 @@ func picture(_ name: String) {
   capture.waitUntilExit()
 }
 
+/// Prints a small copy of a picture as text, because a log is easier to get at than the files of a run.
+func printPicture(_ name: String) {
+  let small = FileManager.default.temporaryDirectory.appendingPathComponent("small.jpg")
+  let convert = Process()
+  convert.executableURL = URL(fileURLWithPath: "/usr/bin/sips")
+  convert.arguments = ["-Z", "1000", "-s", "format", "jpeg", "-s", "formatOptions", "40", "\(pictures)/\(name).png", "--out", small.path]
+  convert.standardOutput = FileHandle.nullDevice
+  convert.standardError = FileHandle.nullDevice
+  try? convert.run()
+  convert.waitUntilExit()
+  if let data = try? Data(contentsOf: small) { print("The picture \(name) as base64: \(data.base64EncodedString())") }
+}
+
+/// What a screen reader finds: the kind and id of each element.
+func outline(_ element: AXUIElement, depth: Int = 0) -> [String] {
+  guard depth < 60 else { return [] }
+  let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+  let line = String(repeating: " ", count: depth) + text(element, kAXRoleAttribute) + " " + text(element, "AXDOMIdentifier")
+  return [line] + children.flatMap { outline($0, depth: depth + 1) }
+}
+
 /// Prints what the program's main thread is busy with.
 func explain(_ program: pid_t) {
   let sample = Process()
@@ -234,7 +255,6 @@ func simple(_ track: Track) throws {
   }
   print("ok: a scenario plays by itself and passes")
   picture("scenario-results")
-  track.press("Escape")
 }
 
 func browserFeatures(_ track: Track) throws {
@@ -272,6 +292,11 @@ for (name, course, checks) in [("simple", simpleCourse, simple), ("browser-featu
       print(track.process.isRunning ? "The program is running." : "The program ended with \(track.process.terminationStatus).")
       if track.process.isRunning { explain(track.process.processIdentifier) }
       print("The window says:", track.windows().map(words).joined(separator: "\n").prefix(6000))
+      print("A screen reader finds:", track.windows().flatMap { outline($0) }.prefix(150).joined(separator: "\n"))
+      printPicture("failed-\(name)")
+      track.toFront()
+      track.press("Escape")
+      print("After Escape it finds:", track.windows().flatMap { outline($0) }.prefix(150).joined(separator: "\n"))
       if track.process.isRunning { track.process.terminate() }
     }
     failed = true
