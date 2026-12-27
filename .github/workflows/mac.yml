@@ -109,8 +109,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        way: [now, not-modal]
-        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        way: [hunt]
+        machine: [1, 2, 3, 4, 5]
     env:
       CARGO_PROFILE_RELEASE_LTO: "off"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"

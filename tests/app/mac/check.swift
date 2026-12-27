@@ -307,54 +307,59 @@ guard AXIsProcessTrusted() else {
   exit(1)
 }
 
-// For a while only: counts how often the first results of a new program open with nothing for a screen reader to find.
+var track: Track?
+// For a while only: counts how often the windows of a new program open with nothing for a screen reader to find.
 if let seconds = Double(ProcessInfo.processInfo.environment["HUNT"] ?? "") {
   let end = Date().addingTimeInterval(seconds)
-  var opened = [0, 0], missed = [0, 0], broken = 0
-  let kinds = ["at once", "after many keys"]
+  let kinds = ["asked all the time", "asked now and then", "left alone at first"]
+  var opened = [0, 0, 0], missed = [0, 0, 0], shortcuts = 0, broken = 0
+  let within = { (seconds: Double, id: String, word: String) -> Bool in
+    let limit = Date().addingTimeInterval(seconds)
+    while Date() < limit { if track!.says(id).contains(word) { return true } }
+    return false
+  }
+  var launches = 0
   while Date() < end {
-    let kind = (opened[0] + opened[1]) % 2
-    let track = try Track(simpleCourse)
-    do {
-      if kind == 1 {
-        try useKeys(track)
-      } else {
-        _ = try waitFor("a package to open", seconds: 60) { track.says("pane-tree").contains(".zip") ? true : nil }
-        track.toFront()
-      }
-      try track.click("run")
-    } catch {
+    let kind = launches % 3
+    launches += 1
+    track = try Track(simpleCourse)
+    let current = track!
+    if kind == 2 { RunLoop.current.run(until: Date().addingTimeInterval(2.5)) }
+    let limit = Date().addingTimeInterval(20)
+    while current.find("show-results") == nil && Date() < limit {
+      if kind == 1 { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
+    }
+    guard (try? current.click("show-results")) != nil else {
       broken += 1
-      print("BROKEN: \(error)")
-      track.process.terminate()
-      track.process.waitUntilExit()
+      print("BROKEN: no page")
+      current.process.terminate()
+      current.process.waitUntilExit()
       if broken > 10 { exit(1) }
       continue
     }
     opened[kind] += 1
-    let limit = Date().addingTimeInterval(12)
-    var found = false
-    // Without a pause, to ask as often as a screen reader might while the window opens.
-    while !found && Date() < limit { found = track.says("results-body").contains("Overall") }
-    if !found {
+    if !within(6, "results-body", "Overall") {
       missed[kind] += 1
-      print("MISSED \(missed[kind]) of \(opened[kind]), \(kinds[kind]):", track.windows().flatMap { outline($0) }.count, "elements")
-      picture("missed")
-      printPicture("missed")
-      track.toFront()
-      track.press("Escape")
-      print("After Escape:", track.windows().flatMap { outline($0) }.count, "elements")
-      if track.find("show-results") != nil {
-        try track.click("show-results")
-        let again = try? waitFor("results", seconds: 12) { track.says("results-body").contains("Overall") ? true : nil }
-        print("Opened again:", again == nil ? "MISSED too" : "it can be read")
+      print("MISSED \(missed[kind]) of \(opened[kind]), \(kinds[kind]):", current.windows().flatMap { outline($0) }.count, "elements; the focus is in", current.focus())
+      current.toFront()
+      for time in ["again", "as a new part of the page"] {
+        current.press("Escape")
+        try? current.click("show-results")
+        print("  Opened \(time):", within(6, "results-body", "Overall") ? "it can be read" : "MISSED too")
       }
     }
-    track.process.terminate()
-    track.process.waitUntilExit()
+    current.toFront()
+    current.press("Escape")
+    try? current.click("show-shortcuts")
+    if !within(6, "shortcuts", "Close") {
+      shortcuts += 1
+      print("SHORTCUTS MISSED \(shortcuts) of \(launches):", current.windows().flatMap { outline($0) }.count, "elements")
+    }
+    current.process.terminate()
+    current.process.waitUntilExit()
   }
-  for kind in 0...1 { print("HUNT, \(kinds[kind]): missed \(missed[kind]) of \(opened[kind])") }
-  print("HUNT: \(broken) launches broken")
+  for kind in 0...2 { print("HUNT, \(kinds[kind]): missed \(missed[kind]) of \(opened[kind])") }
+  print("HUNT: \(broken) launches broken, shortcuts missed \(shortcuts)")
   exit(0)
 }
 var failed = false

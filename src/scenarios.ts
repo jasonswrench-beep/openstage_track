@@ -23,6 +23,11 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
   let status: RunStatus | null = null;
   let stage: string | null = null;
   let results: RunResult[] = [];
+  if (import.meta.env.VITE_WAY) {
+    const named = { id: "hunt", name: "Hunt", description: "" };
+    const step = { number: 1, text: "A check", outcome: "pass" as const, expected: null, actual: null, check: true };
+    results = [{ scenario: named, profile: named, item: { identifier: "a", title: "A" }, outcome: "pass", problem: null, steps: [step], warnings: [], data: {} }] as unknown as RunResult[];
+  }
 
   const checkedProfiles = () => [...byId("profile-list").querySelectorAll<HTMLInputElement>("input:checked")].map((box) => box.value);
   const chosenProfiles = () => (usesProfiles ? checkedProfiles() : ["standard"]);
@@ -124,6 +129,7 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
     }
   };
 
+  let openings = 0;
   const openResults = () => {
     const way = import.meta.env.VITE_WAY;
     const fill = () => {
@@ -135,30 +141,14 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
       dialog.showModal();
       byId("results-title").focus();
     };
-    if (way === "fill-after") {
-      open();
+    openings += 1;
+    // The third time, as a new part of the page.
+    if (way && openings === 3) {
+      dialog.remove();
       fill();
-    } else if (way === "later") {
-      fill();
-      setTimeout(open, 300);
-    } else if (way === "not-modal") {
-      fill();
-      const rest = [...document.body.children].filter((element) => element !== dialog && element instanceof HTMLElement) as HTMLElement[];
-      for (const element of rest) element.inert = true;
-      const escape = (event: KeyboardEvent) => {
-        if (event.key === "Escape") dialog.close();
-      };
-      document.addEventListener("keydown", escape);
-      dialog.addEventListener("close", () => {
-        document.removeEventListener("keydown", escape);
-        for (const element of rest) element.inert = false;
-      }, { once: true });
-      dialog.show();
-      byId("results-title").focus();
-    } else {
-      fill();
-      open();
-    }
+      document.body.append(dialog);
+    } else fill();
+    open();
   };
 
   const start = async (again: boolean) => {
