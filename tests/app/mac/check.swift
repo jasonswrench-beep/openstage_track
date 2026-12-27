@@ -93,6 +93,17 @@ func explain(_ program: pid_t) {
   print(report.split(separator: "\n").drop { !$0.hasPrefix("Call graph") }.prefix(90).joined(separator: "\n"))
 }
 
+/// The processes that WebKit started to run pages. Each page address has its own.
+func pageProcesses() -> [pid_t] {
+  let list = Process()
+  let output = Pipe()
+  list.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+  list.arguments = ["-f", "com.apple.WebKit.WebContent"]
+  list.standardOutput = output
+  try? list.run()
+  return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").compactMap { pid_t($0) }
+}
+
 // MARK: The program
 
 let keys: [String: CGKeyCode] = [
@@ -310,6 +321,10 @@ for (round, (name, course, checks)) in courses.enumerated() {
       print("The window says:", track.windows().map(words).joined(separator: "\n").prefix(6000))
       print("A screen reader finds:", track.windows().flatMap { outline($0) }.prefix(150).joined(separator: "\n"))
       printPicture("failed-\(name)")
+      for page in pageProcesses() {
+        print("Process \(page) runs a page:")
+        explain(page)
+      }
       track.toFront()
       track.press("Escape")
       print("After Escape it finds:", track.windows().flatMap { outline($0) }.prefix(150).joined(separator: "\n"))

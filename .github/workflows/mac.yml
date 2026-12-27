@@ -119,7 +119,7 @@ jobs:
       - run: ditto -x -k OpenStage-Track-mac-test.zip app
       - name: Open the program and play courses in it
         env:
-          TIMES: "3"
+          TIMES: "25"
         run: |
           if [ "${{ matrix.load }}" = busy ]; then for i in 1 2 3 4; do yes >/dev/null & done; fi
           tests/app/mac/check.sh "app/OpenStage Track.app"
