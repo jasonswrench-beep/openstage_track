@@ -218,7 +218,7 @@ final class Track {
 
 // MARK: The checks
 
-func simple(_ track: Track) throws {
+func useKeys(_ track: Track) throws {
   try track.playByKeyboard()
   _ = try waitFor("the course to report that it is completed") {
     track.data().contains("cmi.core.lesson_statuscompleted") ? true : nil
@@ -262,6 +262,10 @@ func simple(_ track: Track) throws {
     return nil
   }
 
+}
+
+func simple(_ track: Track) throws {
+  try useKeys(track)
   // The scenario bar starts with "First launch and clean exit" and the profile that follows the standard.
   try track.click("run")
   _ = try waitFor("a scenario to pass", seconds: 60) {
@@ -303,41 +307,54 @@ guard AXIsProcessTrusted() else {
   exit(1)
 }
 
-// For a while only: counts how often the results open without anything for a screen reader to find.
+// For a while only: counts how often the first results of a new program open with nothing for a screen reader to find.
 if let seconds = Double(ProcessInfo.processInfo.environment["HUNT"] ?? "") {
-  let track = try Track(simpleCourse)
-  try track.playByKeyboard()
-  _ = try waitFor("the course to report that it is completed") { track.data().contains("cmi.core.lesson_statuscompleted") ? true : nil }
   let end = Date().addingTimeInterval(seconds)
-  var opened = 0, missed = 0, reopened = 0, missedAgain = 0
-  let readable = { track.says("results-body").contains("Overall") }
-  let close = {
-    track.press("Escape")
-    _ = try waitFor("the results to close") { track.find("results-body") == nil && track.find("run") != nil ? true : nil }
-  }
+  var opened = [0, 0], missed = [0, 0], broken = 0
+  let kinds = ["at once", "after many keys"]
   while Date() < end {
-    try track.click("run")
-    opened += 1
-    if (try? waitFor("results", seconds: 12) { readable() ? true : nil }) == nil {
-      missed += 1
-      print("MISSED \(missed) of \(opened):", track.windows().flatMap { outline($0) }.count, "elements")
-      if missed == 1 {
-        picture("missed")
-        printPicture("missed")
+    let kind = (opened[0] + opened[1]) % 2
+    let track = try Track(simpleCourse)
+    do {
+      if kind == 1 {
+        try useKeys(track)
+      } else {
+        _ = try waitFor("a package to open", seconds: 60) { track.says("pane-tree").contains(".zip") ? true : nil }
+        track.toFront()
       }
+      try track.click("run")
+    } catch {
+      broken += 1
+      print("BROKEN: \(error)")
+      track.process.terminate()
+      track.process.waitUntilExit()
+      if broken > 10 { exit(1) }
+      continue
+    }
+    opened[kind] += 1
+    let limit = Date().addingTimeInterval(12)
+    var found = false
+    // Without a pause, to ask as often as a screen reader might while the window opens.
+    while !found && Date() < limit { found = track.says("results-body").contains("Overall") }
+    if !found {
+      missed[kind] += 1
+      print("MISSED \(missed[kind]) of \(opened[kind]), \(kinds[kind]):", track.windows().flatMap { outline($0) }.count, "elements")
+      picture("missed")
+      printPicture("missed")
       track.toFront()
+      track.press("Escape")
+      print("After Escape:", track.windows().flatMap { outline($0) }.count, "elements")
+      if track.find("show-results") != nil {
+        try track.click("show-results")
+        let again = try? waitFor("results", seconds: 12) { track.says("results-body").contains("Overall") ? true : nil }
+        print("Opened again:", again == nil ? "MISSED too" : "it can be read")
+      }
     }
-    try close()
-    try track.click("show-results")
-    reopened += 1
-    if (try? waitFor("results", seconds: 12) { readable() ? true : nil }) == nil {
-      missedAgain += 1
-      print("MISSED ON REOPENING \(missedAgain) of \(reopened)")
-    }
-    try close()
+    track.process.terminate()
+    track.process.waitUntilExit()
   }
-  print("HUNT: missed \(missed) of \(opened) after a run, and \(missedAgain) of \(reopened) on reopening.")
-  track.process.terminate()
+  for kind in 0...1 { print("HUNT, \(kinds[kind]): missed \(missed[kind]) of \(opened[kind])") }
+  print("HUNT: \(broken) launches broken")
   exit(0)
 }
 var failed = false
