@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lesson 1</title>
+<link rel="stylesheet" href="styles/course.css">
+<script src="scripts/session.js"></script>
+<script src="scripts/course.js"></script>
+</head>
+<body>
+<h1>Lesson 1</h1>
+<p>This test page makes a fixed set of LMS calls when it loads.</p>
+<ol id="log"></ol>
+</body>
+</html>

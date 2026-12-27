@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Course</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+      [role="alert"],
+      #own-window {
+        padding: 1rem;
+        font: 1rem system-ui, sans-serif;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <p role="alert" hidden></p>
+    <div id="own-window" hidden>
+      <p>This course asks for a window of its own.</p>
+      <button type="button">Open the course</button>
+    </div>
+    <iframe title="Course" allow="autoplay; fullscreen"></iframe>
+    <script src="activity.js"></script>
+  </body>
+</html>

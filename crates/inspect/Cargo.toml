@@ -1,0 +1,21 @@
+[package]
+name = "openstage-inspect"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Checks SCORM 1.2, SCORM 2004, cmi5 and xAPI course packages and unpacks them safely"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+encoding_rs = "0.8"
+percent-encoding = "2.3"
+roxmltree = "0.21"
+serde = { version = "1", features = ["derive"] }
+# Course packages use stored or deflated entries. Leaving other codecs out
+# keeps the code that handles untrusted input small.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"

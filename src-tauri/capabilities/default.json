@@ -1,0 +1,27 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Track's own window may match its title bar to the chosen theme, open and play a package, run scenarios on it, and save a report and the course's statements. The course view must never be given a capability.",
+  "windows": ["main"],
+  "permissions": [
+    "core:window:allow-set-theme",
+    "core:event:allow-listen",
+    "allow-choose-package",
+    "allow-chosen-package",
+    "allow-open-package",
+    "allow-play",
+    "allow-course-update",
+    "allow-end-course",
+    "allow-save-report",
+    "allow-scenario-library",
+    "allow-add-scenario-file",
+    "allow-run-scenario",
+    "allow-scenario-status",
+    "allow-scenario-results",
+    "allow-learner-done",
+    "allow-stop-scenario",
+    "allow-save-scenario",
+    "allow-course-statements",
+    "allow-export-statements"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "id": "cuts-long-text",
+  "name": "Cuts long text",
+  "description": "Cuts off text that is too long and tells the course that all is well.",
+  "behavior": {
+    "overLimit": "truncate"
+  }
+}

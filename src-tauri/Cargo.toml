@@ -1,0 +1,48 @@
+[package]
+name = "openstage-track"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Runs a course package the way a learning management system would and shows what it reports"
+publish = false
+default-run = "openstage-track"
+
+[[bin]]
+name = "openstage-track"
+path = "src/main.rs"
+
+# Track without a window. docs/command-line.md explains it.
+[[bin]]
+name = "openstage-track-cli"
+path = "src/cli.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+lexopt = "0.3"
+openstage-inspect = { path = "../crates/inspect" }
+openstage-open-course = { path = "../crates/open-course" }
+openstage-report = { path = "../crates/report" }
+openstage-scenario = { path = "../crates/scenario" }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+
+# The versions that Tauri uses, for the files in src that start with mac.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
+objc2-web-kit = "0.3"
+
+[target."cfg(windows)".dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = "s"
+strip = true

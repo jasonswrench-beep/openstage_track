@@ -1,0 +1,167 @@
+name: App window
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# The workflow only reads the repository. Actions are pinned to the commit their tag named on 2026-12-26.
+permissions:
+  contents: read
+
+# A newer push makes the checks of an older one pointless.
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: node test-packages/build-xapi.mjs --check
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
+
+  rust:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      # One folder for all crates, so that what they share is compiled once.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # Compiling what Track depends on takes most of the time, and changes only with the lock files.
+      - name: Get what was compiled before
+        id: compiled
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: rust-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-
+      - run: cargo fmt --check
+      # Tauri reads the built page while compiling; an empty folder is enough for this.
+      - run: mkdir ../dist
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: Check the crate that runs scenarios
+        working-directory: crates/scenario
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - name: Check the crate that writes reports
+        working-directory: crates/report
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - name: Check the crate that opens packages
+        working-directory: crates/open-course
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - name: Keep what was compiled
+        if: success() && steps.compiled.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      # A release is made as small as possible, which takes most of the build. The program works the same without that.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - run: npm ci
+      # Compiling what Track depends on takes most of the time, and changes only with the lock files.
+      - name: Get what was compiled before
+        id: compiled
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            src-tauri/target
+          key: checked-program-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: checked-program-${{ runner.os }}-
+      - name: Build the program
+        run: npm run tauri build -- --no-bundle -- --locked
+      - name: Keep what was compiled
+        if: success() && steps.compiled.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            src-tauri/target
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
+      # WebView2 takes no debugging port from a program's own environment here, because the runner is an administrator.
+      - name: Let the check watch the window
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name 'openstage-track.exe' -Value '--remote-debugging-port=9333' -PropertyType String -Force | Out-Null
+      - name: Open the program and check its window
+        run: npm run test:app -- src-tauri/target/release/openstage-track.exe
+        env:
+          TRACK_CHECK_BY_POLICY: "1"
+      - name: Open a package in the program and play it
+        run: npm run test:app:course -- src-tauri/target/release/openstage-track.exe
+        env:
+          TRACK_CHECK_BY_POLICY: "1"
+      - name: Compare the command-line runner with the window
+        timeout-minutes: 10
+        if: success() || failure()
+        run: npm run test:app:runner -- src-tauri/target/release/openstage-track-cli.exe src-tauri/target/release/openstage-track.exe
+        env:
+          TRACK_CHECK_BY_POLICY: "1"
+      - name: Play a course of each standard, and compare the runner again
+        timeout-minutes: 10
+        if: success() || failure()
+        run: npm run test:app:standards -- src-tauri/target/release/openstage-track.exe src-tauri/target/release/openstage-track-cli.exe
+        env:
+          TRACK_CHECK_BY_POLICY: "1"
+      # By itself and only if it works, so that a person can download it and start it.
+      - name: Keep the program for trying by hand
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: OpenStage-Track-Windows-test
+          path: src-tauri/target/release/openstage-track.exe
+      - name: Keep the program and pictures of its window
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: openstage-track-windows
+          path: |
+            src-tauri/target/release/openstage-track.exe
+            src-tauri/target/release/openstage-track-cli.exe
+            test-results/window/

@@ -1,0 +1,104 @@
+"use strict";
+(() => {
+  // src/keys.ts
+  var hasCommand = (event) => event.ctrlKey !== event.metaKey;
+  function isWindowShortcut(event) {
+    if (event.altKey) return false;
+    if (event.ctrlKey || event.metaKey) return hasCommand(event) && !event.shiftKey && /^[1-5os]$/i.test(event.key);
+    return event.key === "F6" || event.key === "F1" && !event.shiftKey;
+  }
+  function forwardShortcuts(page) {
+    const pass = (event) => {
+      if (event.defaultPrevented || !isWindowShortcut(event)) return;
+      event.preventDefault();
+      const { key, shiftKey } = event;
+      const message = { type: "openstage-track:key", key, shiftKey, ctrlKey: hasCommand(event) };
+      page.parent.postMessage(message, "*");
+    };
+    const onKey = (event) => {
+      event.currentTarget?.removeEventListener("keydown", pass);
+      event.currentTarget?.addEventListener("keydown", pass);
+    };
+    const visit = () => watch(page);
+    const visitNext = () => page.setTimeout(visit);
+    const watch = (target) => {
+      try {
+        target.addEventListener("keydown", onKey, true);
+        target.addEventListener("blur", visit);
+        target.addEventListener("pagehide", visitNext);
+        target.document.addEventListener("load", visit, true);
+      } catch {
+        return;
+      }
+      for (let index = 0; index < target.length; index += 1) {
+        const frame2 = target[index];
+        if (frame2) watch(frame2);
+      }
+    };
+    watch(page);
+  }
+
+  // src/activity.ts
+  var WINDOW_CHECK = 500;
+  function post(url, keepalive) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", keepalive });
+  }
+  function inScenario() {
+    try {
+      return window.parent !== window && /\/stage$/.test(window.parent.location.pathname);
+    } catch {
+      return false;
+    }
+  }
+  async function start(frame2, opener2) {
+    const response = await post("activity/start", false);
+    if (!response.ok) throw new Error(`The server answered ${response.status}`);
+    const launch = await response.json();
+    document.title = launch.title;
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      post(`activity/launches/${launch.launch}/closing`, true).catch(() => {
+      });
+    };
+    window.addEventListener("pagehide", close);
+    if (!launch.ownWindow || inScenario()) {
+      frame2.title = launch.title;
+      frame2.src = launch.courseUrl;
+      return;
+    }
+    frame2.hidden = true;
+    opener2.hidden = false;
+    const text = opener2.querySelector("p");
+    const button = opener2.querySelector("button");
+    if (!text || !button) return;
+    button.addEventListener("click", () => {
+      const course = window.open(launch.courseUrl, "_blank");
+      if (!course) {
+        text.textContent = "The window could not be opened.";
+        return;
+      }
+      button.hidden = true;
+      text.textContent = "The course is open in its own window.";
+      const timer = setInterval(() => {
+        if (!course.closed) return;
+        clearInterval(timer);
+        text.textContent = "The course's window was closed.";
+        close();
+      }, WINDOW_CHECK);
+      window.addEventListener("pagehide", () => course.close());
+    });
+  }
+  if (window.parent !== window) forwardShortcuts(window);
+  var frame = document.querySelector("iframe");
+  var opener = document.querySelector("#own-window");
+  var problem = document.querySelector("[role=alert]");
+  if (frame && opener && problem) {
+    start(frame, opener).catch((error) => {
+      frame.hidden = true;
+      problem.hidden = false;
+      problem.textContent = `The course could not be started. ${String(error)}`;
+    });
+  }
+})();

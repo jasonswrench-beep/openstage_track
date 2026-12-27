@@ -1,0 +1,68 @@
+{
+  "id": "core-only",
+  "name": "Core features only",
+  "description": "Lacks parts that simple LMSs often leave out, such as interactions and objectives, and saves only when the course finishes properly. Once a lesson is passed or completed, its status stays.",
+  "behavior": {
+    "unsupported": [
+      "cmi.comments",
+      "cmi.comments_from_lms",
+      "cmi.objectives",
+      "cmi.interactions",
+      "cmi.student_preference",
+      "cmi.core.score.min",
+      "cmi.core.score.max",
+      "cmi.core.lesson_mode",
+      "cmi.comments_from_learner",
+      "cmi.learner_preference",
+      "cmi.score.min",
+      "cmi.score.max",
+      "cmi.mode"
+    ],
+    "save": "terminate",
+    "ignoredChanges": [
+      {
+        "element": "cmi.core.lesson_status",
+        "from": [
+          "passed"
+        ],
+        "to": [
+          "completed",
+          "failed",
+          "incomplete",
+          "browsed"
+        ]
+      },
+      {
+        "element": "cmi.core.lesson_status",
+        "from": [
+          "completed"
+        ],
+        "to": [
+          "incomplete",
+          "browsed"
+        ]
+      },
+      {
+        "element": "cmi.success_status",
+        "from": [
+          "passed"
+        ],
+        "to": [
+          "failed",
+          "unknown"
+        ]
+      },
+      {
+        "element": "cmi.completion_status",
+        "from": [
+          "completed"
+        ],
+        "to": [
+          "incomplete",
+          "not attempted",
+          "unknown"
+        ]
+      }
+    ]
+  }
+}

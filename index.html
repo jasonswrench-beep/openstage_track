@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenStage Track</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <img class="logo" src="/src/logo.svg" alt="" width="32" height="32" />
+      <h1>OpenStage Track</h1>
+      <button type="button" id="open-package" aria-keyshortcuts="Control+O">Open package</button>
+      <button type="button" id="save-report" aria-keyshortcuts="Control+S" hidden>Save report</button>
+      <label class="theme" for="theme">Theme
+        <select id="theme">
+          <option value="system">Match system</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <button type="button" id="reset-panes">Reset panes</button>
+      <button type="button" id="show-shortcuts" aria-keyshortcuts="F1">Keyboard shortcuts</button>
+    </header>
+
+    <p id="notice" role="alert"></p>
+    <p id="saved" role="status"></p>
+
+    <section class="scenario" aria-label="Scenario">
+      <label for="scenario">Scenario</label>
+      <select id="scenario" aria-describedby="scenario-note"></select>
+      <span id="scenario-lesson" hidden>
+        <label for="lesson">Lesson</label>
+        <select id="lesson"></select>
+      </span>
+      <details id="profiles">
+        <summary id="profiles-summary">LMS: <span id="profiles-chosen"></span></summary>
+        <fieldset>
+          <legend>Act like these systems, one after the other</legend>
+          <div id="profile-list"></div>
+        </fieldset>
+      </details>
+      <button type="button" id="run" disabled aria-describedby="scenario-note">Run</button>
+      <button type="button" id="replay" disabled title="Repeat what you did last time">Replay</button>
+      <button type="button" id="stop" hidden>Stop</button>
+      <button type="button" id="show-results" hidden>Results</button>
+      <button type="button" id="add-scenario">Add file</button>
+      <p id="scenario-note"></p>
+      <div id="turn" hidden>
+        <p><strong>Your turn.</strong> <span id="instructions"></span></p>
+        <button type="button" id="turn-done">Done</button>
+      </div>
+    </section>
+
+    <main id="workspace">
+      <section class="pane" id="pane-tree" aria-labelledby="tree-heading">
+        <h2 id="tree-heading">Package</h2>
+        <div class="pane-body" id="tree" tabindex="0" role="group" aria-labelledby="tree-heading">
+          <p class="empty">No package is open. Its lessons and any problems will be listed here.</p>
+        </div>
+        <h3 id="problems-heading" hidden>Problems</h3>
+        <div class="pane-body" id="problems" tabindex="0" role="group" aria-labelledby="problems-heading" hidden></div>
+      </section>
+
+      <div class="splitter" id="split-tree" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Package pane width" aria-controls="pane-tree"></div>
+
+      <section class="pane" id="pane-course" aria-labelledby="course-heading">
+        <div class="pane-head">
+          <h2 id="course-heading">Course</h2>
+          <button type="button" id="start-over" hidden>Start over</button>
+          <button type="button" id="close-course" hidden>Close course</button>
+        </div>
+        <div class="pane-body" id="course" tabindex="0" role="group" aria-labelledby="course-heading">
+          <p class="empty">No course is playing. It will run here as it would in a learning management system.</p>
+        </div>
+      </section>
+
+      <div class="splitter" id="split-data" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Learner data pane width" aria-controls="pane-data"></div>
+
+      <section class="pane" id="pane-data" aria-labelledby="data-heading">
+        <h2 id="data-heading">Learner data</h2>
+        <div class="pane-body" id="data" tabindex="0" role="group" aria-labelledby="data-heading">
+          <p class="empty">No data yet. Status, score, location and other values will appear here as the course sets them.</p>
+        </div>
+      </section>
+
+      <div class="splitter" id="split-log" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Call log pane height" aria-controls="pane-log"></div>
+
+      <section class="pane" id="pane-log" aria-labelledby="log-heading">
+        <div class="pane-head">
+          <h2 id="log-heading">Call log</h2>
+          <div id="log-views" role="group" aria-label="What to show" hidden>
+            <button type="button" id="show-calls" aria-pressed="true">Calls</button>
+            <button type="button" id="show-statements" aria-pressed="false">Statements</button>
+          </div>
+        </div>
+        <div class="pane-body" id="log" tabindex="0" role="group" aria-labelledby="log-heading">
+          <p class="empty">No calls yet. Every call the course makes will be listed here in order.</p>
+        </div>
+        <div id="statements-view" hidden>
+          <div class="filters" role="group" aria-label="Statements to show">
+            <label for="filter-verb">Verb</label>
+            <select id="filter-verb"><option value="">All</option></select>
+            <label for="filter-actor">Actor</label>
+            <select id="filter-actor"><option value="">All</option></select>
+            <label for="filter-from">From (UTC)</label>
+            <input type="datetime-local" id="filter-from" step="1" />
+            <label for="filter-to">To (UTC)</label>
+            <input type="datetime-local" id="filter-to" step="1" />
+            <button type="button" id="clear-filters">Clear filters</button>
+            <button type="button" id="export-statements" disabled aria-describedby="statement-count">Export JSON</button>
+            <p id="statement-count">0 statements</p>
+          </div>
+          <div class="pane-body" id="statements" tabindex="0" role="group" aria-labelledby="log-heading">
+            <p class="empty">No statements yet. Each one that the course sends will be checked and listed here.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="announce" class="visually-hidden" role="status"></div>
+
+    <dialog id="shortcuts" aria-labelledby="shortcuts-title">
+      <form method="dialog">
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <table>
+          <thead><tr><th scope="col">Keys</th><th scope="col">What they do</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>O</kbd></td><td>Open a package</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>S</kbd></td><td>Save a report on the package, as a web page, PDF or JSON</td></tr>
+            <tr><td><kbd>F6</kbd></td><td>Next pane</td></tr>
+            <tr><td><kbd>Shift</kbd> + <kbd>F6</kbd></td><td>Previous pane</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>1</kbd> to <kbd>4</kbd></td><td>Package, Course, Learner data, Call log</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>5</kbd></td><td>Scenario bar, or Done when it is your turn</td></tr>
+            <tr><td><kbd>Tab</kbd></td><td>Next control, including the bars between panes</td></tr>
+            <tr><td>Arrow keys</td><td>On a bar, resize the panes. In a pane, scroll or move through the package.</td></tr>
+            <tr><td><kbd>Enter</kbd></td><td>On a lesson in the package, play it</td></tr>
+            <tr><td><kbd>Home</kbd>, <kbd>End</kbd></td><td>On a bar, smallest and largest size</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>+</kbd> or <kbd>-</kbd></td><td>Larger or smaller text</td></tr>
+            <tr><td><kbd>F1</kbd></td><td>This list</td></tr>
+          </tbody>
+        </table>
+        <p id="mac-keys" hidden>On a Mac laptop, hold <kbd>Fn</kbd> for <kbd>F1</kbd> and <kbd>F6</kbd>.</p>
+        <button value="close">Close</button>
+      </form>
+    </dialog>
+
+    <dialog id="results" class="wide" aria-labelledby="results-title">
+      <form method="dialog">
+        <h2 id="results-title" tabindex="-1">Results</h2>
+        <div id="results-body" tabindex="0" role="group" aria-labelledby="results-title"></div>
+        <p id="results-notice" role="alert"></p>
+        <div class="dialog-buttons">
+          <button type="button" id="save-scenario" hidden>Save scenario with my clicks</button>
+          <button value="close">Close</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

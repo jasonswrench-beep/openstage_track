@@ -1,0 +1,3 @@
+/target
+# The workspace root keeps the lock file once this crate joins it.
+/Cargo.lock

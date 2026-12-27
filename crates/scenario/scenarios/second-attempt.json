@@ -1,0 +1,119 @@
+{
+  "id": "second-attempt",
+  "name": "Second attempt after completion",
+  "description": "The learner finishes, looks at the lesson again, and then starts over.",
+  "steps": [
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "learner",
+      "instructions": "Finish the lesson. If it has a test, pass it."
+    },
+    {
+      "do": "close"
+    },
+    {
+      "do": "check",
+      "name": "The lesson counts as completed",
+      "that": {
+        "value": {
+          "element": "completion",
+          "oneOf": [
+            "completed",
+            "passed"
+          ]
+        }
+      }
+    },
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS when opened again",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "wait",
+      "seconds": 2
+    },
+    {
+      "do": "close"
+    },
+    {
+      "do": "check",
+      "name": "Looking at it again does not undo the completion",
+      "that": {
+        "value": {
+          "element": "completion",
+          "oneOf": [
+            "completed",
+            "passed"
+          ]
+        }
+      },
+      "onlyIf": {
+        "value": {
+          "element": "entry",
+          "noneOf": [
+            "ab-initio"
+          ]
+        }
+      }
+    },
+    {
+      "do": "open",
+      "attempt": "new"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS in the new attempt",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "wait",
+      "seconds": 1
+    },
+    {
+      "do": "check",
+      "name": "The LMS accepts every call",
+      "that": {
+        "noErrors": true
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "close"
+    },
+    {
+      "do": "check",
+      "name": "The course says goodbye to the LMS when it closes",
+      "that": {
+        "notWarned": [
+          "finish-missing"
+        ]
+      }
+    }
+  ]
+}

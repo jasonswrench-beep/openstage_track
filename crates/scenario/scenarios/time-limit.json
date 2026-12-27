@@ -1,0 +1,84 @@
+{
+  "id": "time-limit",
+  "name": "Time limit reached",
+  "description": "The LMS allows 10 seconds and asks the course to say so and exit. Runs by itself.",
+  "course": {
+    "timeLimitSeconds": 10,
+    "timeLimitAction": "exit,message"
+  },
+  "steps": [
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "check",
+      "name": "The course asks how much time is allowed",
+      "that": {
+        "called": {
+          "function": "getValue",
+          "element": "timeLimit"
+        }
+      },
+      "seconds": 5,
+      "otherwise": "warning",
+      "onlyIf": {
+        "packageSets": "timeLimit"
+      }
+    },
+    {
+      "do": "wait",
+      "seconds": 12
+    },
+    {
+      "do": "check",
+      "name": "The course tells the LMS that time ran out",
+      "that": {
+        "called": {
+          "function": "setValue",
+          "element": "exit",
+          "value": "time-out"
+        }
+      },
+      "seconds": 3,
+      "otherwise": "warning",
+      "onlyIf": {
+        "called": {
+          "function": "getValue",
+          "element": "timeLimit"
+        }
+      }
+    },
+    {
+      "do": "close"
+    },
+    {
+      "do": "check",
+      "name": "The course says goodbye to the LMS when it closes",
+      "that": {
+        "notWarned": [
+          "finish-missing"
+        ]
+      }
+    },
+    {
+      "do": "check",
+      "name": "Nothing the course reported is lost",
+      "that": {
+        "notWarned": [
+          "data-not-committed",
+          "calls-missing"
+        ]
+      }
+    }
+  ]
+}

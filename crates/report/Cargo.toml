@@ -1,0 +1,21 @@
+[package]
+name = "openstage-report"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+description = "Writes OpenStage Track's test reports as HTML, PDF and JSON"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+jiff = "0.2"
+openstage-inspect = { path = "../inspect" }
+openstage-scenario = { path = "../scenario" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+track-server = { path = "../track-server" }
+typst = "0.15.1"
+# Never add its "embedded-fonts" feature: one of those fonts is under the GPL.
+typst-kit = { version = "0.15.1", default-features = false, features = ["scan-fonts"] }
+typst-layout = "0.15.1"
+typst-pdf = "0.15.1"

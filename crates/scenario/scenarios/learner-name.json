@@ -1,0 +1,91 @@
+{
+  "id": "learner-name",
+  "name": "Learner name and ID",
+  "description": "The learner's name has accents and an apostrophe, which courses can get wrong. Runs by itself.",
+  "learner": {
+    "id": "zoe.nunez@example.org",
+    "name": "O'Brien-Núñez, Zoë"
+  },
+  "steps": [
+    {
+      "do": "open"
+    },
+    {
+      "do": "check",
+      "name": "The course starts talking to the LMS",
+      "that": {
+        "called": {
+          "function": "initialize"
+        }
+      },
+      "seconds": 10
+    },
+    {
+      "do": "wait",
+      "seconds": 1
+    },
+    {
+      "do": "check",
+      "name": "The course asks for the learner's name",
+      "that": {
+        "called": {
+          "function": "getValue",
+          "element": "learnerName"
+        }
+      },
+      "seconds": 5,
+      "otherwise": "skip"
+    },
+    {
+      "do": "check",
+      "name": "The name appears without damage",
+      "that": {
+        "screen": {
+          "shows": [
+            "Zoë",
+            "O'Brien-Núñez"
+          ]
+        }
+      },
+      "seconds": 5,
+      "otherwise": "warning",
+      "onlyIf": {
+        "called": {
+          "function": "getValue",
+          "element": "learnerName"
+        }
+      }
+    },
+    {
+      "do": "check",
+      "name": "The course asks for the learner's ID",
+      "that": {
+        "called": {
+          "function": "getValue",
+          "element": "learnerId"
+        }
+      },
+      "otherwise": "skip"
+    },
+    {
+      "do": "check",
+      "name": "The LMS accepts every call",
+      "that": {
+        "noErrors": true
+      },
+      "otherwise": "warning"
+    },
+    {
+      "do": "close"
+    },
+    {
+      "do": "check",
+      "name": "The course says goodbye to the LMS when it closes",
+      "that": {
+        "notWarned": [
+          "finish-missing"
+        ]
+      }
+    }
+  ]
+}

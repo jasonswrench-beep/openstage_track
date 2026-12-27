@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ladders</title>
+  </head>
+  <body>
+    <p id="hello"></p>
+    <main></main>
+    <script>
+      // A small lesson that behaves as courses should: it saves the learner's place, resumes, and has a test.
+      // With "long" as its launch data it saves more text than SCORM 1.2 allows. It speaks SCORM 2004 as well.
+      const modern = parent.API_1484_11;
+      const api = parent.API;
+      const NAMES_2004 = {
+        "cmi.core.student_name": "cmi.learner_name",
+        "cmi.core.lesson_location": "cmi.location",
+        "cmi.core.exit": "cmi.exit",
+      };
+      const get = (name) => (modern ? modern.GetValue(NAMES_2004[name] ?? name) : api.LMSGetValue(name));
+      const set = (name, value) => (modern ? modern.SetValue(NAMES_2004[name] ?? name, value) : api.LMSSetValue(name, value));
+      const commit = () => (modern ? modern.Commit("") : api.LMSCommit(""));
+      const setStatus = (status) => {
+        if (!modern) return set("cmi.core.lesson_status", status);
+        set("cmi.completion_status", status === "incomplete" ? status : "completed");
+        if (status !== "incomplete") set("cmi.success_status", status);
+      };
+      const main = document.querySelector("main");
+
+      if (modern) modern.Initialize("");
+      else api.LMSInitialize("");
+      const [last, first] = get("cmi.core.student_name").split(", ");
+      document.getElementById("hello").textContent = `Welcome, ${first} ${last}`;
+      const isLong = get("cmi.launch_data") === "long";
+      const isDone = ["passed", "failed"].includes(get(modern ? "cmi.success_status" : "cmi.core.lesson_status"));
+
+      let state = { page: 1 };
+      try {
+        state = JSON.parse(get("cmi.suspend_data"));
+      } catch {
+        // No saved place, or one that the LMS damaged.
+      }
+
+      const save = () => {
+        set("cmi.core.lesson_location", String(state.page));
+        set("cmi.suspend_data", JSON.stringify({ ...state, notes: isLong ? "x".repeat(5000) : "" }));
+        commit();
+      };
+      const pages = [
+        "<h1>Check the ground</h1><p>Stand the ladder on firm, level ground.</p><button>Next</button>",
+        "<h1>Set the angle</h1><p>One step out for every four steps up.</p><button>Next</button>",
+        `<h1>Test</h1>
+         <form>
+           <fieldset><legend>Which ground is safe?</legend>
+             <label><input type="radio" name="ground" value="mud" /> Mud</label>
+             <label><input type="radio" name="ground" value="concrete" /> Concrete</label>
+           </fieldset>
+           <label>Steps up for each step out <input name="steps" /></label>
+           <label>Hold on with <select name="hands"><option>no hands</option><option>both hands</option></select></label>
+           <button>Check my answers</button>
+         </form>`,
+        "<h1>Thank you</h1><p>You have finished. You can close this page.</p>",
+      ];
+      const show = () => {
+        main.innerHTML = pages[state.page - 1];
+        const form = main.querySelector("form");
+        if (!form) main.querySelector("button")?.addEventListener("click", next);
+        form?.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const answers = new FormData(form);
+          const right = [answers.get("ground") === "concrete", answers.get("steps") === "4", answers.get("hands") === "both hands"];
+          const score = Math.round((right.filter(Boolean).length / right.length) * 100);
+          if (modern) set("cmi.score.scaled", String(score / 100));
+          else set("cmi.core.score.raw", String(score));
+          setStatus(score >= 80 ? "passed" : "failed");
+          next();
+        });
+      };
+      const next = () => {
+        state.page += 1;
+        save();
+        show();
+      };
+      if (!isDone) setStatus("incomplete");
+      show();
+      addEventListener("pagehide", () => {
+        set("cmi.core.exit", isDone || state.page === pages.length ? "" : "suspend");
+        if (modern) modern.Terminate("");
+        else api.LMSFinish("");
+      });
+    </script>
+  </body>
+</html>

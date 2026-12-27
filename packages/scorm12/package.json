@@ -1,0 +1,23 @@
+{
+  "name": "@openstage/track-scorm12",
+  "version": "0.1.0",
+  "description": "SCORM 1.2 API emulator and course player for OpenStage Track",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "esbuild src/player.ts --bundle --format=iife --target=es2020 --legal-comments=none --outfile=../../crates/track-server/assets/player.js",
+    "build:activity": "esbuild src/activity.ts --bundle --format=iife --target=es2020 --legal-comments=none --outfile=../../crates/track-server/assets/activity.js",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

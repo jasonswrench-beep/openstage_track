@@ -1,0 +1,6 @@
+{
+  "id": "standard",
+  "name": "Follows the standard",
+  "description": "Keeps text that is too long and warns about it.",
+  "behavior": {}
+}
