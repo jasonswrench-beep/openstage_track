@@ -100,3 +100,26 @@ jobs:
         with:
           name: openstage-track-mac-pictures
           path: test-results/mac/
+  # Only when asked for by hand: the same check on many Macs that have just started, some of them busy.
+  many:
+    if: github.event_name == 'workflow_dispatch'
+    needs: mac
+    runs-on: macos-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        load: [idle, busy]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: openstage-track-mac
+      - run: ditto -x -k OpenStage-Track-mac-test.zip app
+      - name: Open the program and play courses in it
+        env:
+          TIMES: "3"
+        run: |
+          if [ "${{ matrix.load }}" = busy ]; then for i in 1 2 3 4; do yes >/dev/null & done; fi
+          tests/app/mac/check.sh "app/OpenStage Track.app"
