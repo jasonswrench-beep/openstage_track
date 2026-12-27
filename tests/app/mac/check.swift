@@ -11,6 +11,9 @@ struct Failure: Error, CustomStringConvertible {
 let arguments = CommandLine.arguments
 guard arguments.count == 5 else { fatalError("Run check.sh instead.") }
 let (program, simpleCourse, browserCourse, pictures) = (arguments[1], arguments[2], arguments[3], arguments[4])
+// How often to play the first course, to look for a fault that comes and goes.
+let times = max(1, Int(ProcessInfo.processInfo.environment["TIMES"] ?? "") ?? 1)
+setvbuf(stdout, nil, _IOLBF, 0)
 
 // MARK: The accessibility tree
 
@@ -257,7 +260,7 @@ func simple(_ track: Track) throws {
   picture("scenario-results")
 
   // Once, a screen reader found an empty page in place of the results. So look more than once.
-  for time in 1...10 {
+  for time in 1...(times == 1 ? 10 : 1) {
     track.press("Escape")
     _ = try waitFor("the results to close, time \(time)") { track.find("results-body") == nil && track.find("run") != nil ? true : nil }
     try track.click("show-results")
@@ -289,7 +292,10 @@ guard AXIsProcessTrusted() else {
   exit(1)
 }
 var failed = false
-for (name, course, checks) in [("simple", simpleCourse, simple), ("browser-features", browserCourse, browserFeatures)] {
+var courses: [(String, String, (Track) throws -> Void)] = Array(repeating: ("simple", simpleCourse, simple), count: times)
+courses.append(("browser-features", browserCourse, browserFeatures))
+for (round, (name, course, checks)) in courses.enumerated() {
+  if times > 1 { print("Round \(round + 1) of \(courses.count): \(name)") }
   var track: Track?
   do {
     track = try Track(course)

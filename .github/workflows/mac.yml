@@ -11,6 +11,10 @@ on:
       - tests/app/mac/**
       - .github/workflows/mac.yml
   workflow_dispatch:
+    inputs:
+      times:
+        description: How often to play the first course, to look for a fault that comes and goes
+        default: "1"
 
 permissions:
   contents: read
@@ -22,7 +26,7 @@ concurrency:
 jobs:
   mac:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       # A release is made as small as possible, which takes most of the build. The program works the same without that.
       CARGO_PROFILE_RELEASE_LTO: "off"
@@ -71,7 +75,9 @@ jobs:
           done
           ditto -c -k --keepParent "OpenStage Track.app" "$GITHUB_WORKSPACE/OpenStage-Track-mac-test.zip"
       - name: Open the program and play courses in it
-        timeout-minutes: 8
+        timeout-minutes: ${{ inputs.times && 40 || 8 }}
+        env:
+          TIMES: ${{ inputs.times }}
         run: tests/app/mac/check.sh "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app"
       - name: Test a package with the command-line runner
         timeout-minutes: 6
