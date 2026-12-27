@@ -43,8 +43,9 @@ instead. Its `outcome` is `pass`, `warning`, `fail` or `notRun`, and its fields 
 ## Calling it from another program
 
 1. Find it. The installer puts `openstage-track-cli.exe` beside `openstage-track.exe`, and writes that folder to the
-   default value of the registry key `HKEY_CURRENT_USER\Software\Jason Wrench\OpenStage Track`. If the key isn't there,
-   Track isn't installed. On a Mac, ask Launch Services for the app `org.openstage.track`, and add
+   default value of the registry key `HKEY_CURRENT_USER\Software\Jason Wrench\OpenStage Track`. Then check that
+   `openstage-track-cli.exe` is in that folder. If the key or the file isn't there, Track isn't installed. Uninstalling
+   version 0.1.0 leaves the key behind. On a Mac, ask Launch Services for the app `org.openstage.track`, and add
    `Contents/MacOS/openstage-track-cli` to its path.
 2. Export the package to a temporary file.
 3. Start the runner with the package and `--report`, once with `.json` to read and once with `.html` to show. Pass each
