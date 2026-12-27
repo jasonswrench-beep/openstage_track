@@ -125,11 +125,40 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
   };
 
   const openResults = () => {
-    showResults(byId("results-title"), byId("results-body"), results);
-    byId("results-notice").textContent = "";
-    byId("save-scenario").hidden = !isRecorded();
-    dialog.showModal();
-    byId("results-title").focus();
+    const way = import.meta.env.VITE_WAY;
+    const fill = () => {
+      showResults(byId("results-title"), byId("results-body"), results);
+      byId("results-notice").textContent = "";
+      byId("save-scenario").hidden = !isRecorded();
+    };
+    const open = () => {
+      dialog.showModal();
+      byId("results-title").focus();
+    };
+    if (way === "fill-after") {
+      open();
+      fill();
+    } else if (way === "later") {
+      fill();
+      setTimeout(open, 300);
+    } else if (way === "not-modal") {
+      fill();
+      const rest = [...document.body.children].filter((element) => element !== dialog && element instanceof HTMLElement) as HTMLElement[];
+      for (const element of rest) element.inert = true;
+      const escape = (event: KeyboardEvent) => {
+        if (event.key === "Escape") dialog.close();
+      };
+      document.addEventListener("keydown", escape);
+      dialog.addEventListener("close", () => {
+        document.removeEventListener("keydown", escape);
+        for (const element of rest) element.inert = false;
+      }, { once: true });
+      dialog.show();
+      byId("results-title").focus();
+    } else {
+      fill();
+      open();
+    }
   };
 
   const start = async (again: boolean) => {

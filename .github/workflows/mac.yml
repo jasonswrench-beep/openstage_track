@@ -25,6 +25,7 @@ concurrency:
 
 jobs:
   mac:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 60
     env:
@@ -100,26 +101,38 @@ jobs:
         with:
           name: openstage-track-mac-pictures
           path: test-results/mac/
-  # Only when asked for by hand: the same check on many Macs that have just started, some of them busy.
-  many:
+  # For a while only: counts how often the results open without anything for a screen reader to find.
+  hunt:
     if: github.event_name == 'workflow_dispatch'
-    needs: mac
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        load: [idle, busy]
-        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        way: [now, fill-after, later, not-modal]
+        machine: [1, 2, 3, 4, 5]
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      VITE_WAY: ${{ matrix.way }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/download-artifact@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          name: openstage-track-mac
-      - run: ditto -x -k OpenStage-Track-mac-test.zip app
-      - name: Open the program and play courses in it
+          node-version: 22
+      - run: npm ci
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            src-tauri/target
+          key: checked-program-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: checked-program-${{ runner.os }}-
+      - run: npm run tauri build -- --target universal-apple-darwin --bundles app -- --locked
         env:
-          TIMES: "25"
-        run: |
-          if [ "${{ matrix.load }}" = busy ]; then for i in 1 2 3 4; do yes >/dev/null & done; fi
-          tests/app/mac/check.sh "app/OpenStage Track.app"
+          APPLE_SIGNING_IDENTITY: "-"
+      - run: tests/app/mac/check.sh "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app"
+        env:
+          HUNT: "1200"

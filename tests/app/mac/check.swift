@@ -302,6 +302,44 @@ guard AXIsProcessTrusted() else {
   print("This needs the Accessibility permission.")
   exit(1)
 }
+
+// For a while only: counts how often the results open without anything for a screen reader to find.
+if let seconds = Double(ProcessInfo.processInfo.environment["HUNT"] ?? "") {
+  let track = try Track(simpleCourse)
+  try track.playByKeyboard()
+  _ = try waitFor("the course to report that it is completed") { track.data().contains("cmi.core.lesson_statuscompleted") ? true : nil }
+  let end = Date().addingTimeInterval(seconds)
+  var opened = 0, missed = 0, reopened = 0, missedAgain = 0
+  let readable = { track.says("results-body").contains("Overall") }
+  let close = {
+    track.press("Escape")
+    _ = try waitFor("the results to close") { track.find("results-body") == nil && track.find("run") != nil ? true : nil }
+  }
+  while Date() < end {
+    try track.click("run")
+    opened += 1
+    if (try? waitFor("results", seconds: 12) { readable() ? true : nil }) == nil {
+      missed += 1
+      print("MISSED \(missed) of \(opened):", track.windows().flatMap { outline($0) }.count, "elements")
+      if missed == 1 {
+        picture("missed")
+        printPicture("missed")
+      }
+      track.toFront()
+    }
+    try close()
+    try track.click("show-results")
+    reopened += 1
+    if (try? waitFor("results", seconds: 12) { readable() ? true : nil }) == nil {
+      missedAgain += 1
+      print("MISSED ON REOPENING \(missedAgain) of \(reopened)")
+    }
+    try close()
+  }
+  print("HUNT: missed \(missed) of \(opened) after a run, and \(missedAgain) of \(reopened) on reopening.")
+  track.process.terminate()
+  exit(0)
+}
 var failed = false
 var courses: [(String, String, (Track) throws -> Void)] = Array(repeating: ("simple", simpleCourse, simple), count: times)
 courses.append(("browser-features", browserCourse, browserFeatures))
