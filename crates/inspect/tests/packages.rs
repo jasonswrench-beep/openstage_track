@@ -439,6 +439,19 @@ fn unsafe_paths_are_reported_and_never_unpacked() {
     }
 }
 
+/// Their names would be harmless in a report, but not on a Windows disk.
+#[test]
+fn empty_folders_with_unsafe_names_are_never_unpacked() {
+    for name in ["x/D:/a/", "x/.. /a/", "x/CON/"] {
+        let course = Fixture::with_entry(name, b"");
+        assert!(
+            matches!(course.extract(), Err(ExtractError::Refused(_))),
+            "{name}"
+        );
+    }
+    assert!(Fixture::with_entry("empty/", b"").extract().is_ok());
+}
+
 #[test]
 fn links_are_refused() {
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
