@@ -372,6 +372,15 @@ pub fn extract_file(
             _ => true,
         })
         .map(|finding| finding.message.clone());
+    // The report leaves folders out, because their problems show up on the files
+    // in them. An empty one has none, and on Windows "a/D:/b" leaves the folder.
+    let refused = refused.or_else(|| {
+        let mut folders = opened.iter().flat_map(|package| &package.entries);
+        folders.find_map(|entry| {
+            let reason = paths::illegal_reason(&entry.path).filter(|_| entry.is_dir)?;
+            Some(format!("The folder \"{}\" {reason}.", entry.path))
+        })
+    });
     let mut package = match (opened, refused) {
         (Some(package), None) => package,
         (_, reason) => {
