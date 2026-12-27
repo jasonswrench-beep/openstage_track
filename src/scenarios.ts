@@ -23,11 +23,6 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
   let status: RunStatus | null = null;
   let stage: string | null = null;
   let results: RunResult[] = [];
-  if (import.meta.env.VITE_WAY) {
-    const named = { id: "hunt", name: "Hunt", description: "" };
-    const step = { number: 1, text: "A check", outcome: "pass" as const, expected: null, actual: null, check: true };
-    results = [{ scenario: named, profile: named, item: { identifier: "a", title: "A" }, outcome: "pass", problem: null, steps: [step], warnings: [], data: {} }] as unknown as RunResult[];
-  }
 
   const checkedProfiles = () => [...byId("profile-list").querySelectorAll<HTMLInputElement>("input:checked")].map((box) => box.value);
   const chosenProfiles = () => (usesProfiles ? checkedProfiles() : ["standard"]);
@@ -129,26 +124,12 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
     }
   };
 
-  let openings = 0;
   const openResults = () => {
-    const way = import.meta.env.VITE_WAY;
-    const fill = () => {
-      showResults(byId("results-title"), byId("results-body"), results);
-      byId("results-notice").textContent = "";
-      byId("save-scenario").hidden = !isRecorded();
-    };
-    const open = () => {
-      dialog.showModal();
-      byId("results-title").focus();
-    };
-    openings += 1;
-    // The third time, as a new part of the page.
-    if (way && openings === 3) {
-      dialog.remove();
-      document.body.append(dialog);
-    }
-    fill();
-    open();
+    showResults(byId("results-title"), byId("results-body"), results);
+    byId("results-notice").textContent = "";
+    byId("save-scenario").hidden = !isRecorded();
+    dialog.showModal();
+    byId("results-title").focus();
   };
 
   const start = async (again: boolean) => {
@@ -211,7 +192,7 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
   course.onOpen((lessons, scorm) => {
     usesProfiles = scorm;
     canPlay = lessons.length > 0;
-    if (!import.meta.env.VITE_WAY) results = [];
+    results = [];
     status = null;
     stage = null;
     fill(lesson, lessons.map((text, at) => ({ value: String(at), text })));

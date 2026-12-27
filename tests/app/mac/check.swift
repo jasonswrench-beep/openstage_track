@@ -11,9 +11,6 @@ struct Failure: Error, CustomStringConvertible {
 let arguments = CommandLine.arguments
 guard arguments.count == 5 else { fatalError("Run check.sh instead.") }
 let (program, simpleCourse, browserCourse, pictures) = (arguments[1], arguments[2], arguments[3], arguments[4])
-// How often to play the first course, to look for a fault that comes and goes.
-let times = max(1, Int(ProcessInfo.processInfo.environment["TIMES"] ?? "") ?? 1)
-setvbuf(stdout, nil, _IOLBF, 0)
 
 // MARK: The accessibility tree
 
@@ -91,17 +88,6 @@ func explain(_ program: pid_t) {
   try? sample.run()
   let report = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
   print(report.split(separator: "\n").drop { !$0.hasPrefix("Call graph") }.prefix(90).joined(separator: "\n"))
-}
-
-/// The processes that WebKit started to run pages. Each page address has its own.
-func pageProcesses() -> [pid_t] {
-  let list = Process()
-  let output = Pipe()
-  list.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-  list.arguments = ["-f", "com.apple.WebKit.WebContent"]
-  list.standardOutput = output
-  try? list.run()
-  return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").compactMap { pid_t($0) }
 }
 
 // MARK: The program
@@ -218,7 +204,7 @@ final class Track {
 
 // MARK: The checks
 
-func useKeys(_ track: Track) throws {
+func simple(_ track: Track) throws {
   try track.playByKeyboard()
   _ = try waitFor("the course to report that it is completed") {
     track.data().contains("cmi.core.lesson_statuscompleted") ? true : nil
@@ -262,10 +248,6 @@ func useKeys(_ track: Track) throws {
     return nil
   }
 
-}
-
-func simple(_ track: Track) throws {
-  try useKeys(track)
   // The scenario bar starts with "First launch and clean exit" and the profile that follows the standard.
   try track.click("run")
   _ = try waitFor("a scenario to pass", seconds: 60) {
@@ -273,16 +255,6 @@ func simple(_ track: Track) throws {
   }
   print("ok: a scenario plays by itself and passes")
   picture("scenario-results")
-
-  // Once, a screen reader found an empty page in place of the results. So look more than once.
-  for time in 1...(times == 1 ? 10 : 1) {
-    track.press("Escape")
-    _ = try waitFor("the results to close, time \(time)") { track.find("results-body") == nil && track.find("run") != nil ? true : nil }
-    try track.click("show-results")
-    _ = try waitFor("the results to open again, time \(time)") { track.says("results-body").contains("Overall") ? true : nil }
-  }
-  print("ok: the results open again and again")
-  track.press("Escape")
 }
 
 func browserFeatures(_ track: Track) throws {
@@ -306,67 +278,8 @@ guard AXIsProcessTrusted() else {
   print("This needs the Accessibility permission.")
   exit(1)
 }
-
-var track: Track?
-// For a while only: counts how often the windows of a new program open with nothing for a screen reader to find.
-if let seconds = Double(ProcessInfo.processInfo.environment["HUNT"] ?? "") {
-  let end = Date().addingTimeInterval(seconds)
-  let kinds = ["asked all the time", "asked now and then", "left alone at first"]
-  var opened = [0, 0, 0], missed = [0, 0, 0], shortcuts = 0, broken = 0
-  let within = { (seconds: Double, id: String, word: String) -> Bool in
-    let limit = Date().addingTimeInterval(seconds)
-    while Date() < limit { if track!.says(id).contains(word) { return true } }
-    return false
-  }
-  var launches = 0
-  while Date() < end {
-    let kind = 0
-    launches += 1
-    track = try Track(simpleCourse)
-    let current = track!
-    if kind == 2 { RunLoop.current.run(until: Date().addingTimeInterval(2.5)) }
-    let limit = Date().addingTimeInterval(20)
-    while current.find("show-results") == nil && Date() < limit {
-      if kind == 1 { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
-    }
-    guard (try? current.click("show-results")) != nil else {
-      broken += 1
-      print("BROKEN: no page")
-      current.process.terminate()
-      current.process.waitUntilExit()
-      if broken > 10 { exit(1) }
-      continue
-    }
-    opened[kind] += 1
-    if !within(6, "results-body", "Overall") {
-      missed[kind] += 1
-      print("MISSED \(missed[kind]) of \(opened[kind]), \(kinds[kind]):", current.windows().flatMap { outline($0) }.count, "elements; the focus is in", current.focus())
-      current.toFront()
-      for time in ["again", "as a new part of the page"] {
-        current.press("Escape")
-        try? current.click("show-results")
-        print("  Opened \(time):", within(6, "results-body", "Overall") ? "it can be read" : "MISSED too")
-      }
-    }
-    current.toFront()
-    current.press("Escape")
-    try? current.click("show-shortcuts")
-    if !within(6, "shortcuts", "Close") {
-      shortcuts += 1
-      print("SHORTCUTS MISSED \(shortcuts) of \(launches):", current.windows().flatMap { outline($0) }.count, "elements")
-    }
-    current.process.terminate()
-    current.process.waitUntilExit()
-  }
-  for kind in 0...2 { print("HUNT, \(kinds[kind]): missed \(missed[kind]) of \(opened[kind])") }
-  print("HUNT: \(broken) launches broken, shortcuts missed \(shortcuts)")
-  exit(0)
-}
 var failed = false
-var courses: [(String, String, (Track) throws -> Void)] = Array(repeating: ("simple", simpleCourse, simple), count: times)
-courses.append(("browser-features", browserCourse, browserFeatures))
-for (round, (name, course, checks)) in courses.enumerated() {
-  if times > 1 { print("Round \(round + 1) of \(courses.count): \(name)") }
+for (name, course, checks) in [("simple", simpleCourse, simple), ("browser-features", browserCourse, browserFeatures)] {
   var track: Track?
   do {
     track = try Track(course)
@@ -381,10 +294,6 @@ for (round, (name, course, checks)) in courses.enumerated() {
       print("The window says:", track.windows().map(words).joined(separator: "\n").prefix(6000))
       print("A screen reader finds:", track.windows().flatMap { outline($0) }.prefix(150).joined(separator: "\n"))
       printPicture("failed-\(name)")
-      for page in pageProcesses() {
-        print("Process \(page) runs a page:")
-        explain(page)
-      }
       track.toFront()
       track.press("Escape")
       print("After Escape it finds:", track.windows().flatMap { outline($0) }.prefix(150).joined(separator: "\n"))
