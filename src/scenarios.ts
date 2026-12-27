@@ -145,9 +145,9 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
     // The third time, as a new part of the page.
     if (way && openings === 3) {
       dialog.remove();
-      fill();
       document.body.append(dialog);
-    } else fill();
+    }
+    fill();
     open();
   };
 
@@ -211,7 +211,7 @@ export function setUpScenarios(byId: <T extends HTMLElement>(id: string) => T, c
   course.onOpen((lessons, scorm) => {
     usesProfiles = scorm;
     canPlay = lessons.length > 0;
-    results = [];
+    if (!import.meta.env.VITE_WAY) results = [];
     status = null;
     stage = null;
     fill(lesson, lessons.map((text, at) => ({ value: String(at), text })));
