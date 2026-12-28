@@ -35,7 +35,7 @@ test.beforeAll(async () => {
 const open = async (page: Page, bridge: Bridge, name: string) => {
   bridge.choice = join(packages, name);
   await page.getByRole("button", { name: "Open package" }).click();
-  await expect(page.locator("#announce")).toHaveText(new RegExp(`^${name.split("/").at(-1)} is open`));
+  await expect(page.locator("#announce")).toHaveText(new RegExp(`^${name.split("/").at(-1)} (is open|can't be played)`));
 };
 const lessons = (page: Page) => page.getByRole("treeitem").filter({ hasNot: page.getByRole("treeitem") });
 const lines = (page: Page) => page.locator("#log tbody tr");

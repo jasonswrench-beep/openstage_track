@@ -30,7 +30,7 @@ from another is left out.
 | `zip-unsafe-path` | An entry would unpack outside the package, or is a link |
 | `zip-limit-exceeded` | Larger than the limits below |
 | `path-too-long` (warning) | Over 200 characters |
-| `path-illegal-character` | A name that Windows refuses, or a backslash |
+| `path-illegal-character` | A file or empty folder whose name Windows refuses, or a backslash |
 | `path-case-collision` | Two files whose names differ only in case |
 | `manifest-missing`, `manifest-not-at-root` | No manifest, or it is in a subfolder, or there are several courses in subfolders |
 | `manifest-malformed` | Not well-formed XML |
