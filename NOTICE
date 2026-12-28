@@ -23,5 +23,5 @@ Used only to test Track, and not part of the program:
 - axe-core and @axe-core/playwright (https://github.com/dequelabs/axe-core), MPL-2.0, unchanged
 - Playwright (https://github.com/microsoft/playwright), Apache-2.0
 
-The app icon and banner (branding/, src/logo.svg and src-tauri/icons/) are OpenStage Track's own, made for the
-OpenStage suite.
+The app icon, banner and setup picture (branding/, src/logo.svg and src-tauri/icons/) are OpenStage Track's
+own, made for the OpenStage suite.
