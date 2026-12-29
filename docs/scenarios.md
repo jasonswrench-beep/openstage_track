@@ -110,6 +110,9 @@ Checks that use the latter are skipped.
 | `initialize` | An `initialized` statement | The first request that the store accepts |
 | `terminate`, `finish-missing` | A `terminated` statement | None |
 
+xAPI doesn't make a course report `completion` or `success`. When no stored statement has one in its result, a check
+that fails says so instead of showing an empty value.
+
 `called` with `getValue`, `setValue` or `commit` is always skipped. From `course` in the scenario, cmi5 gets `masteryScore`,
 `mode`, and `launchData` as its launch parameters; xAPI has no place for any of them. A scenario with a time limit can't
 run on these courses, nor one with a mastery score on xAPI.

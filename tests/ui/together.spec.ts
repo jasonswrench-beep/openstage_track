@@ -3,8 +3,9 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { test as base, expect, type Page } from "@playwright/test";
+import { zip } from "../../test-packages/zip.mjs";
 import { steady } from "../app/steady.ts";
 import { Bridge, buildBridge } from "./bridge.ts";
 
@@ -160,6 +161,52 @@ test("a scenario that needs what a standard lacks says so instead of failing", a
   await page.getByRole("combobox", { name: "Scenario" }).selectOption("Time limit reached");
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.locator("#notice")).toHaveText("The scenario can't run: it sets a time limit, and xAPI has nothing to tell a course about that.");
+});
+
+test("an xAPI course that never reports completion is told so in the window and the reports", async ({ page, bridge, folder }) => {
+  bridge.choice = join(folder, "silent.zip");
+  writeFileSync(
+    bridge.choice,
+    zip({
+      "tincan.xml": `<tincan xmlns="http://projecttincan.com/tincan.xsd"><activities><activity id="https://example.com/silent" type="http://adlnet.gov/expapi/activities/course"><name>Silent</name><description lang="en-US">Silent</description><launch lang="en-US">index.html</launch></activity></activities></tincan>`,
+      "index.html": `<!DOCTYPE html><html lang="en"><title>Silent</title><h1>Silent</h1><script>
+        const query = new URLSearchParams(location.search);
+        const statement = {
+          id: crypto.randomUUID(),
+          actor: JSON.parse(query.get("actor")),
+          verb: { id: "http://adlnet.gov/expapi/verbs/experienced" },
+          object: { id: query.get("activity_id") },
+        };
+        fetch(query.get("endpoint") + "statements?statementId=" + statement.id, {
+          method: "PUT",
+          headers: { Authorization: query.get("auth"), "X-Experience-API-Version": "1.0.3", "Content-Type": "application/json" },
+          body: JSON.stringify(statement),
+        });
+      </script></html>`,
+    }),
+  );
+  await page.getByRole("button", { name: "Open package" }).click();
+  await expect(page.locator("#announce")).toHaveText(/^silent.zip is open. No problems/);
+  await page.getByRole("combobox", { name: "Scenario" }).selectOption("Leave without finishing");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(results(page)).toBeVisible({ timeout: 60_000 });
+
+  const found = "no statement that the LMS stored says in its result whether the lesson is completed";
+  const check = results(page).getByRole("row", { name: "The lesson counts as incomplete" });
+  await expect(check).toContainText("Warning");
+  await expect(check).toContainText(`Expected: completion is "incomplete"`);
+  await expect(check).toContainText(`Found: ${found}`);
+  await page.keyboard.press("Escape");
+
+  const { scenarios } = await report(page, bridge, folder);
+  expect(scenarios[0].outcome).toBe("warning");
+  expect(scenarios[0].steps.at(-1)).toMatchObject({ outcome: "warning", actual: found });
+  bridge.choice = join(folder, "report.html");
+  await page.getByRole("button", { name: "Save report" }).click();
+  await expect(page.locator("#saved")).toContainText("report.html");
+  await page.goto(pathToFileURL(bridge.choice).href);
+  await expect(page.locator("body")).toContainText(`Actual: ${found}.`);
 });
 
 test("Track marks the lesson that the course's rules open, not the one that was clicked", async ({ page, bridge }, info) => {
