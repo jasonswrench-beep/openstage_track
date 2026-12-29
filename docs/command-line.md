@@ -1,7 +1,7 @@
 # Testing from the command line
 
 `openstage-track-cli` tests a package and writes a report without opening a window. A build can run it, and so can
-another program, for a **Test in Track** button. It plays the course in the same browser as Track's window, with the
+another program, for a **Test in Track** button. The package is a zip, or a `cmi5.xml` by itself. It plays the course in the same browser as Track's window, with the
 same code, so both give the same report for the same package, scenario and profile. Only the times differ.
 
 On a Mac the program is inside the app: `OpenStage Track.app/Contents/MacOS/openstage-track-cli`. Call it there by its
@@ -64,4 +64,5 @@ name starts with `openstage-track-`.
 - **Message boxes** are answered at once, as if the learner chose OK. In the window a person has to do that.
 - **Windows that the course opens** are kept out of sight.
 - **Sound** is off, and **downloads** are refused.
+- **Lessons on other websites** (cmi5 and xAPI) need an internet connection, and the runner opens them like any other.
 - **Files added in Track's window** are not known to the runner. Name each one in the command.

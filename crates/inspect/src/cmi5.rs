@@ -13,6 +13,7 @@ use crate::{
 };
 
 pub const NAME: &str = "cmi5.xml";
+const ROOT: &str = "courseStructure";
 const NAMESPACE: &str = "https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd";
 const LAUNCH_PARAMETERS: [&str; 5] = ["endpoint", "fetch", "actor", "registration", "activityId"];
 const MOVE_ON: [&str; 5] = [
@@ -64,13 +65,53 @@ pub fn check(package: &mut Package, limits: &Limits, report: &mut Report) {
     let Some(document) = manifest::parse(&text, &path, report) else {
         return;
     };
-    let mut checker = Checker::new(package, &path, &text, report);
-    if checker.check_root(&document, "courseStructure", NAMESPACE) {
+    check_structure(Some(package), &path, &text, &document, report);
+}
+
+/// Checks a course structure that comes as a file by itself, without a zip.
+pub fn check_alone(name: &str, bytes: &[u8], report: &mut Report) {
+    report.manifest = Some(name.into());
+    let Some(text) = manifest::to_text(bytes, name, report) else {
+        return;
+    };
+    let Some(document) = manifest::parse(&text, name, report) else {
+        return;
+    };
+    let root = document.root_element().tag_name().name();
+    if root != ROOT {
+        let message = format!(
+            "This file is not a cmi5 course structure, because its outer element is <{root}> and not \
+             <{ROOT}>. Only that kind of XML file can be a course by itself. For any other course, \
+             open the whole zip."
+        );
+        report.add(
+            Code::ManifestMissing,
+            Severity::Error,
+            Some(name),
+            None,
+            Some(root),
+            message,
+        );
+        return;
+    }
+    report.standard = Some(Standard::Cmi5);
+    check_structure(None, name, &text, &document, report);
+}
+
+fn check_structure(
+    package: Option<&Package>,
+    path: &str,
+    text: &str,
+    document: &Document,
+    report: &mut Report,
+) {
+    let mut checker = Checker::new(package, path, text, report);
+    if checker.check_root(document, ROOT, NAMESPACE) {
         Structure {
             checker,
             course: CourseDetails::default(),
         }
-        .run(&document);
+        .run(document);
     }
     // Zip findings have no line and stay first.
     report.findings.sort_by_key(|finding| finding.line);

@@ -41,7 +41,7 @@ function isLoaded(player: Window, fully: boolean): boolean {
   try {
     if (holder && holder.contentWindow?.location.href === "about:blank") return false;
   } catch {
-    return true; // The course moved on to another site.
+    return holder?.dataset.loading === undefined; // The course is on another site.
   }
   return documentsIn(player).every(({ document }) => document.readyState === "complete" || (!fully && document.readyState === "interactive"));
 }
@@ -49,7 +49,7 @@ function isLoaded(player: Window, fully: boolean): boolean {
 async function open(url: string): Promise<Reply> {
   const next = document.createElement("iframe");
   next.title = "Course";
-  next.allow = "autoplay; fullscreen";
+  next.allow = "autoplay; fullscreen; loopback-network";
   next.src = url;
   const loaded = new Promise((resolve) => next.addEventListener("load", resolve, { once: true }));
   main.replaceChildren(next);

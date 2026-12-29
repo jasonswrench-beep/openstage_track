@@ -192,7 +192,7 @@ impl Track {
         } else {
             self.scenario(scenario)?
         };
-        if let Some(reason) = lesson.refuses(&scenario.course) {
+        if let Some(reason) = lesson.refuses(&scenario) {
             return Err(reason);
         }
 
@@ -222,6 +222,8 @@ impl Track {
         });
         package.runs.latest = Some(Arc::clone(&progress));
         let folder = Arc::clone(&player.folder);
+        // Track couldn't see what the person did there, so it can't repeat it.
+        let can_repeat = !lesson.is_outside();
         let thread = std::thread::Builder::new()
             .name("scenario".into())
             .spawn(move || {
@@ -236,7 +238,7 @@ impl Track {
                     &*progress,
                     |result| progress.add(item, result),
                 );
-                progress.finish(item, recorded);
+                progress.finish(item, recorded, can_repeat);
             })
             .map_err(|error| error.to_string())?;
         package.runs.thread = Some(thread);
@@ -253,7 +255,7 @@ impl Track {
         let player = package.player.as_ref();
         let player = player.ok_or_else(|| nothing_open().to_string())?;
         let lesson = lesson_for(player, &package.report, item, &profiles)?;
-        lesson.refuses(&scenario.course).map_or(Ok(()), Err)
+        lesson.refuses(&scenario).map_or(Ok(()), Err)
     }
 
     pub fn scenario_status(&self) -> RunStatus {
@@ -375,14 +377,14 @@ impl Progress {
         (self.on_update)();
     }
 
-    fn finish(&self, item: usize, recorded: Scenario) {
+    fn finish(&self, item: usize, recorded: Scenario, can_repeat: bool) {
         let learner_actions = |step: &Step| match step {
             Step::Session(SessionStep::Learner { actions, .. }) => Some(actions.is_some()),
             _ => None,
         };
         let mut played = recorded.steps.iter().filter_map(learner_actions).peekable();
         // Only a session that was played to its end can be repeated.
-        if played.peek().is_some() && played.all(|done| done) {
+        if can_repeat && played.peek().is_some() && played.all(|done| done) {
             lock(&self.recordings).insert((item, recorded.id.clone()), recorded);
         }
         let mut status = lock(&self.status);

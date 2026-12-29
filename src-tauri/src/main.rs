@@ -31,7 +31,7 @@ fn choose_package(window: WebviewWindow, track: State<Track>) -> Result<Option<S
         .file()
         .set_parent(&window)
         .set_title("Open a course package")
-        .add_filter("Course package", &["zip"])
+        .add_filter("Course package", &["zip", "xml"])
         .blocking_pick_file();
     match file {
         Some(file) => {

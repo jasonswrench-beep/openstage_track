@@ -11,6 +11,8 @@ interface Launch {
   title: string;
   courseUrl: string;
   ownWindow: boolean;
+  /** The course is on another website. */
+  outside: boolean;
 }
 
 /** A browser doesn't say when another window closes, so it has to be asked. */
@@ -47,6 +49,13 @@ async function start(frame: HTMLIFrameElement, opener: HTMLElement): Promise<voi
   // A scenario can't act in another window, so there the course stays in this one.
   if (!launch.ownWindow || inScenario()) {
     frame.title = launch.title;
+    if (launch.outside) {
+      // Newer browsers let a website reach this computer only if every page around it agrees and the person does.
+      frame.allow += "; loopback-network";
+      // The stage can't look into the page to see whether it has loaded.
+      frame.dataset.loading = "";
+      frame.addEventListener("load", () => delete frame.dataset.loading, { once: true });
+    }
     frame.src = launch.courseUrl;
     return;
   }

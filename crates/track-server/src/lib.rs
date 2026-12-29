@@ -16,6 +16,7 @@
 mod http;
 mod log;
 mod lrs;
+mod outside;
 mod profile;
 mod scorm2004;
 mod session;
@@ -130,13 +131,20 @@ impl TrackServer {
         listener.set_nonblocking(true)?;
         let address = listener.local_addr()?;
         let token = random_token()?;
-        let lrs = Arc::new(Lrs::new(settings.clone(), &address.to_string(), &token));
+        let outside_token = random_token()?;
+        let lrs = Arc::new(Lrs::new(
+            settings.clone(),
+            &address.to_string(),
+            &token,
+            &outside_token,
+        ));
         let session = Arc::new(Session::new(settings));
         let stage = Arc::new(Stage::default());
         let app = http::router(
             root,
             address,
             &token,
+            &outside_token,
             Arc::clone(&session),
             Arc::clone(&stage),
             Arc::clone(&lrs),
@@ -202,7 +210,7 @@ impl TrackServer {
     ) -> io::Result<String> {
         let problem = match course.activities.get(activity) {
             None => Err("the course has no such activity".into()),
-            Some(activity) => http::check_launch_path(&activity.launch),
+            Some(activity) => outside::site_of(&activity.launch).map(drop),
         };
         problem.map_err(|problem| io::Error::new(io::ErrorKind::InvalidInput, problem))?;
         self.lrs

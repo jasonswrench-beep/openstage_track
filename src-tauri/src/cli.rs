@@ -462,7 +462,7 @@ fn show(window: &WebviewWindow, url: Option<&str>) -> Result<(), String> {
         // The same frame that src/course.ts makes.
         Some(url) => format!(
             "document.body.replaceChildren(Object.assign(document.createElement('iframe'), \
-             {{ title: 'Course', allow: 'autoplay; fullscreen', src: {url:?} }}))"
+             {{ title: 'Course', allow: 'autoplay; fullscreen; loopback-network', src: {url:?} }}))"
         ),
         None => "document.body.replaceChildren()".into(),
     };

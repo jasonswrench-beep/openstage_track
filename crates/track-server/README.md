@@ -77,6 +77,18 @@ computers cannot connect. Addresses also contain a random token, and requests wi
 another host name or origin are refused, which keeps web pages open in a browser on
 the same computer out.
 
+A cmi5 or xAPI lesson on another website has to connect from there. `src/outside.rs` makes room for that and no more:
+
+- Its launch address holds another random token, which leads only to the token fetch, the record store and the page for
+  `returnURL`. It never learns the one for the package, the player and the stage.
+- That door is open only while the latest launch is such a lesson. The first website that shows it has the launch's
+  secret keeps it, and all others are refused from then on. It isn't tied to the address in the course structure,
+  because a website can send the browser on to another one.
+- Only `http` and `https` addresses open.
+- Chromium can ask the person before a website reaches a program on the same computer. WebView2 left that off by default
+  as of November 2026. If it comes on, the window needs an answer from the person, and the command-line runner, where nobody can
+  answer, has to handle WebView2's `PermissionRequested` for the lesson's website.
+
 ## Findings
 
 Log entries carry `warnings`, each with a stable `code`:
@@ -145,5 +157,5 @@ For cmi5 and xAPI:
 
 - The store sends 100 statements at a time, so courses get to follow `more`.
 - `waived` is never written, because Track has no way to excuse a learner from a lesson.
-- A lesson at an address outside the package can't be played.
+- An address with another scheme, which cmi5 allows for programs that aren't browsers, can't be played.
 - JSON that repeats a property is not reported. The last value counts.

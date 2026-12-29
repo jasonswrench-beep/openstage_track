@@ -13,7 +13,20 @@ import type { CourseUpdate, Finding, Group, LaunchItem, OpenedPackage, TreeNode 
 /** How long a closed course gets to report its last calls before the program is told that it has gone. */
 const LAST_CALLS = 1000;
 
+/** The last one is for a lesson on another website, which has to reach the record store on this computer. */
+const FRAME_RIGHTS = "autoplay; fullscreen; loopback-network";
+
 const titleOf = (item: Group) => item.title?.trim() || item.identifier;
+
+/** The website that a cmi5 or xAPI lesson is on, if it is not in the package. Playing it connects to that site. */
+function siteOf({ activity, href }: LaunchItem): string | null {
+  if (!activity || !/^https?:/i.test(href)) return null;
+  try {
+    return new URL(href).host;
+  } catch {
+    return null;
+  }
+}
 
 /** The package as a tree. A lesson's id is its place in the report, because a faulty package can repeat identifiers. */
 export function treeOf({ name, report }: OpenedPackage): TreeNode {
@@ -36,7 +49,8 @@ export function treeOf({ name, report }: OpenedPackage): TreeNode {
         }
         parent = node;
       }
-      parent.children!.push({ id: String(at), label: titleOf(item) });
+      const site = siteOf(item);
+      parent.children!.push({ id: String(at), label: site ? `${titleOf(item)} (on ${site})` : titleOf(item) });
     });
     return top;
   });
@@ -191,7 +205,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     try {
       const url = await invoke<string>("play", { item, newAttempt });
       playing = asked = item;
-      showFrame(el("iframe", { title, src: url, allow: "autoplay; fullscreen" }));
+      showFrame(el("iframe", { title, src: url, allow: FRAME_RIGHTS }));
       listeners.play(item);
       say(`Playing ${title}. Press ${commandKey} 2 to go to it.`);
     } catch (error) {
@@ -330,7 +344,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     showStage: (url, title) => {
       if (playing !== null) closePlayed();
       playing = null;
-      showFrame(url === null ? null : el("iframe", { title, src: url, allow: "autoplay; fullscreen" }));
+      showFrame(url === null ? null : el("iframe", { title, src: url, allow: FRAME_RIGHTS }));
     },
     complain,
     say,

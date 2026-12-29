@@ -9,7 +9,7 @@ use openstage_scenario::{
     scenarios,
 };
 use serde_json::{Value, json};
-use track_server::{Profile, Sco, TrackServer};
+use track_server::{Activity, Course, Profile, Sco, TrackServer};
 
 /// Plays the part of the stage and of a course that sets a status when it opens,
 /// and finishes when it is closed properly.
@@ -251,5 +251,37 @@ fn a_mistake_in_a_file_is_named_with_its_step() {
     ] {
         let problem = problem(steps);
         assert!(problem.contains(expected), "{problem}");
+    }
+}
+
+#[test]
+fn a_lesson_on_another_website_takes_no_clicks() {
+    let lesson = |launch: &str| Lesson::Activity {
+        course: Arc::new(Course {
+            activities: vec![Activity {
+                launch: launch.into(),
+                ..Activity::default()
+            }],
+            ..Course::default()
+        }),
+        at: 0,
+    };
+    let scenario = |step: Value| {
+        let steps = json!([{ "do": "open" }, step, { "do": "close" }]);
+        let file = json!({ "id": "test", "name": "Test", "steps": steps });
+        read_scenario(&file.to_string()).unwrap()
+    };
+    let click = json!({ "do": "click", "target": "#next" });
+    let played = json!({ "do": "learner", "instructions": "Play", "actions": [click] });
+    let outside = lesson("https://example.com/");
+    for step in [&click, &played] {
+        assert!(outside.refuses(&scenario(step.clone())).is_some());
+        let inside = lesson("index.html");
+        assert_eq!(inside.refuses(&scenario(step.clone())), None);
+    }
+    let wait = json!({ "do": "wait", "seconds": 1 });
+    let person = json!({ "do": "learner", "instructions": "Play" });
+    for step in [wait, person] {
+        assert_eq!(outside.refuses(&scenario(step)), None);
     }
 }

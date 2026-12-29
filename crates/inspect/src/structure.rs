@@ -87,7 +87,8 @@ pub struct Part {
 
 /// Reports problems in one manifest and remembers its identifiers.
 pub struct Checker<'a> {
-    pub package: &'a Package,
+    /// `None` for a manifest that comes without a zip.
+    pub package: Option<&'a Package>,
     pub report: &'a mut Report,
     /// Path of the manifest in the package.
     path: &'a str,
@@ -101,7 +102,12 @@ pub struct Checker<'a> {
 }
 
 impl<'a> Checker<'a> {
-    pub fn new(package: &'a Package, path: &'a str, text: &str, report: &'a mut Report) -> Self {
+    pub fn new(
+        package: Option<&'a Package>,
+        path: &'a str,
+        text: &str,
+        report: &'a mut Report,
+    ) -> Self {
         let folder = path.rfind('/').map_or("", |slash| &path[..=slash]);
         Self {
             package,
@@ -348,7 +354,16 @@ impl<'a> Checker<'a> {
             self.add(code, Severity::Error, node, href, message);
         }
         let decoded = paths::decode(&path).unwrap_or_else(|| path.clone());
-        let (code, message) = match self.package.lookup(&decoded) {
+        let Some(package) = self.package else {
+            let message = format!(
+                "\"{href}\" leads to a file in a zip, but this course structure comes without one. \
+                 Give the whole address, such as https://example.com/lesson/index.html, or open the \
+                 zip that has the lesson in it."
+            );
+            self.add(Code::FileMissing, Severity::Error, node, &decoded, message);
+            return None;
+        };
+        let (code, message) = match package.lookup(&decoded) {
             Lookup::Exact { size: 0 } => (
                 Code::LaunchNotLoadable,
                 format!("The launch file \"{decoded}\" is empty."),

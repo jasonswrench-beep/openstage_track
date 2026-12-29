@@ -43,6 +43,8 @@ export interface LaunchItem {
   identifier: string;
   organization: string;
   title: string | null;
+  /** Where it opens: in the package, or a whole address if it is on another website. */
+  href: string;
   /** SCORM: places in the report's `modules` of the ones around the lesson, outermost first. */
   modules?: number[];
   /** cmi5 and xAPI: the same, in the course's `blocks`. */

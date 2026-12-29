@@ -21,6 +21,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::log::{CallRecord, LogEntry, Record, Warning};
+use crate::outside;
 use crate::session::DataSnapshot;
 use crate::{LessonMode, Settings};
 use answer::{Remarks, LAUNCH_DATA, PREFERENCES};
@@ -66,7 +67,8 @@ pub struct Activity {
     /// The publisher's identifier.
     pub id: String,
     pub title: String,
-    /// Relative to the package root.
+    /// Relative to the package root, or the whole address of a page on another
+    /// website.
     pub launch: String,
     pub move_on: MoveOn,
     pub mastery_score: Option<f64>,
@@ -76,6 +78,13 @@ pub struct Activity {
     pub own_window: bool,
     /// Places in [`Course::blocks`] of the blocks around it.
     pub blocks: Vec<usize>,
+}
+
+impl Activity {
+    /// Whether the course is on another website, not in the package.
+    pub fn is_outside(&self) -> bool {
+        outside::site_of(&self.launch).is_ok_and(|site| site.is_some())
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -139,6 +148,8 @@ pub struct LaunchInfo {
     title: String,
     course_url: String,
     own_window: bool,
+    /// The course is on another website.
+    outside: bool,
 }
 
 /// One enrolment of the learner in the course. "Start over" makes a new one.
@@ -216,6 +227,30 @@ struct Launch {
     closed: bool,
     /// Ended as a crash would, so nothing more is heard from it.
     killed: bool,
+    /// The website that the lesson is on, if it is not in the package.
+    site: Option<String>,
+    /// The origin that has shown it knows this launch's secret. Only for a lesson
+    /// on another website, which may have moved on from `site`.
+    origin: Option<String>,
+}
+
+impl Launch {
+    /// Takes note of the origin that has just shown it knows the secret.
+    fn know(&mut self, origin: Option<&str>) {
+        if self.site.is_some() && self.origin.is_none() {
+            self.origin = origin.map(Into::into);
+        }
+    }
+
+    /// What else to look at if nothing came from a lesson on another website.
+    fn unheard(&self) -> String {
+        self.site.as_ref().map_or_else(String::new, |site| {
+            format!(
+                " The lesson is on {site}, so first check that its page opened, and that the \
+                 browser let it send requests to this computer."
+            )
+        })
+    }
 }
 
 struct Selection {
@@ -226,10 +261,13 @@ struct Selection {
 
 struct State {
     settings: Settings,
-    /// Such as `http://127.0.0.1:50123/<token>/`.
-    base_url: String,
-    /// The same without the host, to the record store.
-    endpoint_path: String,
+    /// Such as `127.0.0.1:50123`.
+    address: String,
+    /// The secret part of the server's addresses.
+    token: String,
+    /// Another one, for lessons on other websites. It leads only to what they
+    /// need, so that they never learn `token`.
+    outside_token: String,
     selection: Option<Selection>,
     registrations: Vec<Registration>,
     launches: Vec<Launch>,
@@ -243,12 +281,13 @@ pub struct Lrs {
 }
 
 impl Lrs {
-    pub fn new(settings: Settings, address: &str, token: &str) -> Self {
+    pub fn new(settings: Settings, address: &str, token: &str, outside_token: &str) -> Self {
         Self {
             state: Mutex::new(State {
                 settings,
-                base_url: format!("http://{address}/{token}/"),
-                endpoint_path: format!("/{token}/xapi/"),
+                address: address.into(),
+                token: token.into(),
+                outside_token: outside_token.into(),
                 selection: None,
                 registrations: Vec::new(),
                 launches: Vec::new(),
@@ -394,9 +433,20 @@ impl Lrs {
         info
     }
 
-    /// Answers a course that asks for its authorization token.
-    pub fn fetch(&self, key: &str, method: &str) -> Response {
-        let response = self.lock().fetch(key, method);
+    /// Whether a page of this origin may talk to Track as a lesson on another
+    /// website. Any may until one has shown that it has the launch's secret,
+    /// because a website can send the browser on to another address.
+    pub fn admits(&self, origin: &str) -> bool {
+        let state = self.lock();
+        state.launches.last().is_some_and(|launch| {
+            launch.site.is_some() && launch.origin.as_ref().is_none_or(|own| own == origin)
+        })
+    }
+
+    /// Answers a course that asks for its authorization token. `origin` is the
+    /// one that the browser gives for the course.
+    pub fn fetch(&self, key: &str, method: &str, origin: Option<&str>) -> Response {
+        let response = self.lock().fetch(key, method, origin);
         self.notify();
         response
     }
@@ -431,6 +481,30 @@ impl State {
         }
     }
 
+    /// Path of the server's addresses for the course in a launch.
+    fn path_for(&self, launch: &Launch) -> String {
+        let token = match launch.site {
+            Some(_) => &self.outside_token,
+            None => &self.token,
+        };
+        format!("/{token}/")
+    }
+
+    fn base_url(&self, at: usize) -> String {
+        format!(
+            "http://{}{}",
+            self.address,
+            self.path_for(&self.launches[at])
+        )
+    }
+
+    /// Path to the record store for the latest launch, the only one that can
+    /// still use it.
+    fn endpoint_path(&self) -> String {
+        let launch = self.launches.last();
+        launch.map_or_else(String::new, |launch| self.path_for(launch) + "xapi/")
+    }
+
     fn actor(&self) -> Value {
         json!({
             "objectType": "Agent",
@@ -447,6 +521,9 @@ impl State {
         let index = selection.activity;
         let course = Arc::clone(&selection.course);
         let activity = course.activities.get(index)?;
+
+        // The launch was refused earlier if this fails.
+        let site = outside::site_of(&activity.launch).ok()?;
 
         let is_used = self
             .registrations
@@ -483,6 +560,10 @@ impl State {
             closing: false,
             closed: false,
             killed: false,
+            site: site
+                .as_ref()
+                .map(|site| site.origin().ascii_serialization()),
+            origin: None,
         };
         self.launches.push(launch);
         let at = number - 1;
@@ -494,7 +575,10 @@ impl State {
             },
         );
 
-        let page = format!("{}course/{}", self.base_url, activity.launch);
+        let page = match &site {
+            Some(address) => address.to_string(),
+            None => format!("{}course/{}", self.base_url(at), activity.launch),
+        };
         if course.kind == Kind::Cmi5 {
             if is_new {
                 // Activities that ask nothing of the learner are satisfied from
@@ -509,18 +593,20 @@ impl State {
             title: activity.title.clone(),
             course_url: self.launch_url(at, &page),
             own_window: activity.own_window,
+            outside: site.is_some(),
         })
     }
 
     fn launch_url(&self, at: usize, page: &str) -> String {
         let launch = &self.launches[at];
-        let endpoint = format!("{}xapi/", self.base_url);
+        let base = self.base_url(at);
+        let endpoint = format!("{base}xapi/");
         let actor = self.actor().to_string();
         let registration = self.registrations[launch.registration].id.clone();
         let id = self.activity_id(launch.activity);
         let (secret, id_name) = match self.kind() {
             Kind::Cmi5 => {
-                let address = format!("{}activity/fetch/{}", self.base_url, launch.fetch_key);
+                let address = format!("{base}activity/fetch/{}", launch.fetch_key);
                 (("fetch", address), "activityId")
             }
             Kind::Xapi => (("auth", format!("Basic {}", launch.token)), "activity_id"),
@@ -580,7 +666,7 @@ impl State {
             "contextTemplate": template,
             "launchMode": self.launch_mode(),
             "moveOn": activity.move_on.name(),
-            "returnURL": format!("{}activity/closed", self.base_url),
+            "returnURL": format!("{}activity/closed", self.base_url(at)),
         });
         if let Some(score) = activity.mastery_score {
             data["masteryScore"] = json!(score);
@@ -840,7 +926,7 @@ impl State {
 
     // Requests
 
-    fn fetch(&mut self, key: &str, method: &str) -> Response {
+    fn fetch(&mut self, key: &str, method: &str, origin: Option<&str>) -> Response {
         let found = self
             .launches
             .iter()
@@ -875,6 +961,7 @@ impl State {
             error("1", message)
         } else {
             launch.fetched = true;
+            launch.know(origin);
             Response::json(&json!({ "auth-token": launch.token }))
         };
         let failure = warnings.first().map(|warning| warning.message.clone());
@@ -925,6 +1012,10 @@ impl State {
         if at.is_some_and(|at| self.launches[at].killed) {
             let refusal = Refusal::new(403, "request-after-close", "The session has ended.");
             return finish(refused(&refusal));
+        }
+        if let Some(at) = own {
+            let origin = plain.as_ref().ok().map(|request| request.header("origin"));
+            self.launches[at].know(origin.filter(|origin| !origin.is_empty()));
         }
         let before = self.values(at);
         let mut remarks = Remarks::default();
@@ -1030,7 +1121,10 @@ impl State {
                 if launch.statements == 0 {
                     warn(
                         "statements-missing",
-                        "The course closed without sending a statement that could be stored.",
+                        &format!(
+                            "The course closed without sending a statement that could be stored.{}",
+                            launch.unheard()
+                        ),
                     );
                 }
             }
@@ -1039,7 +1133,10 @@ impl State {
                 if !launch.fetched {
                     warn(
                         "token-not-fetched",
-                        "The course never fetched its authorization token.",
+                        &format!(
+                            "The course never fetched its authorization token.{}",
+                            launch.unheard()
+                        ),
                     );
                 } else if !session.tried_to_initialize {
                     warn(

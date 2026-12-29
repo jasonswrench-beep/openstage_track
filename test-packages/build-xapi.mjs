@@ -177,6 +177,11 @@ const course = (steps) => ({
 const cmi5 = (steps = CMI5_SESSION) => ({ "cmi5.xml": CMI5_XML, ...course(steps) });
 const xapi = (steps = XAPI_SESSION) => ({ "tincan.xml": TINCAN_XML, ...course(steps) });
 
+/** The files of a cmi5 lesson, for a website of its own. */
+export const lessonFiles = () => course(CMI5_SESSION);
+/** The course structure of the baseline, with its lesson at another address. */
+export const courseStructure = (url) => replace(CMI5_XML, "<url>index.html</url>", `<url>${url}</url>`);
+
 // --- Single changes to the baseline ----------------------------------------
 
 /** Replaces text that must occur exactly once, so a change can't silently miss. */
@@ -365,45 +370,50 @@ ${rows("broken/")}
 
 // --- Write or check --------------------------------------------------------
 
-const check = process.argv.includes("--check");
-const problems = [];
-let count = 0;
-for (const [folder, title] of [["cmi5", "cmi5"], ["xapi", "xAPI"]]) {
-  const expected = JSON.parse(readFileSync(join(ROOT, folder, "expected.json"), "utf8"));
-  const listed = expected.packages.map((entry) => entry.package);
-  const outputs = new Map();
-  for (const [group, set] of Object.entries(SETS[folder])) {
-    for (const [name, make] of Object.entries(set)) outputs.set(`${group}/${name}.zip`, zip(make()));
-  }
-  count += outputs.size;
-  for (const name of outputs.keys()) {
-    if (!listed.includes(name)) problems.push(`${folder}/${name} has no entry in expected.json`);
-  }
-  for (const [index, name] of listed.entries()) {
-    if (!outputs.has(name)) problems.push(`${folder}/expected.json lists ${name}, which is not built`);
-    if (listed.indexOf(name) !== index) problems.push(`${folder}/expected.json lists ${name} twice`);
-  }
-  outputs.set("EXPECTED.md", Buffer.from(expectedMarkdown(title, expected)));
+function main() {
+  const check = process.argv.includes("--check");
+  const problems = [];
+  let count = 0;
+  for (const [folder, title] of [["cmi5", "cmi5"], ["xapi", "xAPI"]]) {
+    const expected = JSON.parse(readFileSync(join(ROOT, folder, "expected.json"), "utf8"));
+    const listed = expected.packages.map((entry) => entry.package);
+    const outputs = new Map();
+    for (const [group, set] of Object.entries(SETS[folder])) {
+      for (const [name, make] of Object.entries(set)) outputs.set(`${group}/${name}.zip`, zip(make()));
+    }
+    count += outputs.size;
+    for (const name of outputs.keys()) {
+      if (!listed.includes(name)) problems.push(`${folder}/${name} has no entry in expected.json`);
+    }
+    for (const [index, name] of listed.entries()) {
+      if (!outputs.has(name)) problems.push(`${folder}/expected.json lists ${name}, which is not built`);
+      if (listed.indexOf(name) !== index) problems.push(`${folder}/expected.json lists ${name} twice`);
+    }
+    outputs.set("EXPECTED.md", Buffer.from(expectedMarkdown(title, expected)));
 
-  for (const [name, data] of outputs) {
-    const path = join(ROOT, folder, name);
-    if (!check) {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, data);
-    } else if (!existsSync(path) || !readFileSync(path).equals(data)) {
-      problems.push(`${folder}/${name} is out of date; run node test-packages/build-xapi.mjs`);
+    for (const [name, data] of outputs) {
+      const path = join(ROOT, folder, name);
+      if (!check) {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, data);
+      } else if (!existsSync(path) || !readFileSync(path).equals(data)) {
+        problems.push(`${folder}/${name} is out of date; run node test-packages/build-xapi.mjs`);
+      }
+    }
+    for (const group of ["good", "broken"]) {
+      if (!existsSync(join(ROOT, folder, group))) continue;
+      for (const name of readdirSync(join(ROOT, folder, group))) {
+        if (!outputs.has(`${group}/${name}`)) problems.push(`${folder}/${group}/${name} is not built by this script`);
+      }
     }
   }
-  for (const group of ["good", "broken"]) {
-    if (!existsSync(join(ROOT, folder, group))) continue;
-    for (const name of readdirSync(join(ROOT, folder, group))) {
-      if (!outputs.has(`${group}/${name}`)) problems.push(`${folder}/${group}/${name} is not built by this script`);
-    }
+
+  if (problems.length > 0) {
+    console.error(problems.join("\n"));
+    process.exit(1);
   }
+  console.log(`${check ? "Checked" : "Wrote"} ${count} packages`);
 }
 
-if (problems.length > 0) {
-  console.error(problems.join("\n"));
-  process.exit(1);
-}
-console.log(`${check ? "Checked" : "Wrote"} ${count} packages`);
+// The browser tests import the course below without writing anything.
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

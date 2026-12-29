@@ -1,9 +1,9 @@
 use std::io;
 use std::sync::Arc;
 
-use track_server::{Course, Kind, Sco, TrackServer};
+use track_server::{Action, Course, Kind, Sco, TrackServer};
 
-use crate::scenario::{Overrides, Setting};
+use crate::scenario::{Overrides, Scenario, SessionStep, Setting, Step};
 use crate::words::{CMI5, SCORM_12, SCORM_2004, Vocabulary, XAPI};
 
 /// What a scenario plays.
@@ -58,9 +58,23 @@ impl Lesson {
         matches!(self, Self::Sco(sco) if sco.scorm2004.is_some())
     }
 
+    /// Whether the lesson is on another website. A browser lets Track open such a
+    /// page, but not look into it or act in it.
+    pub fn is_outside(&self) -> bool {
+        matches!(self, Self::Activity { course, at } if course.activities[*at].is_outside())
+    }
+
     /// Why a scenario can't be run on this lesson, if it needs something that the
-    /// standard doesn't have.
-    pub fn refuses(&self, changes: &Overrides) -> Option<String> {
+    /// standard doesn't have or that Track can't do there.
+    pub fn refuses(&self, scenario: &Scenario) -> Option<String> {
+        if self.is_outside() && scenario.steps.iter().any(acts) {
+            return Some(
+                "it clicks or types in the course, and Track can't do that in a lesson on another \
+                 website"
+                    .into(),
+            );
+        }
+        let changes = &scenario.course;
         let words = self.words();
         let timed = changes.time_limit_seconds.is_some() || changes.time_limit_action.is_some();
         let needs = [
@@ -121,6 +135,16 @@ impl Lesson {
             }
         }
         Ready(lesson)
+    }
+}
+
+/// Whether Track itself has to do something in the course's page.
+fn acts(step: &Step) -> bool {
+    let acts = |action: &Action| !matches!(action, Action::Wait { .. });
+    match step {
+        Step::Act(action) => acts(action),
+        Step::Session(SessionStep::Learner { actions, .. }) => actions.iter().flatten().any(acts),
+        Step::Session(_) => false,
     }
 }
 

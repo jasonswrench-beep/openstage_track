@@ -65,6 +65,11 @@
     window.addEventListener("pagehide", close);
     if (!launch.ownWindow || inScenario()) {
       frame2.title = launch.title;
+      if (launch.outside) {
+        frame2.allow += "; loopback-network";
+        frame2.dataset.loading = "";
+        frame2.addEventListener("load", () => delete frame2.dataset.loading, { once: true });
+      }
       frame2.src = launch.courseUrl;
       return;
     }
