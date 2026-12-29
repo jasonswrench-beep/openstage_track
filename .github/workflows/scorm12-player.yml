@@ -31,6 +31,12 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      # Only the Mac program uses this, and Linux checks it at a tenth of the cost.
+      - name: Check the https door for lessons on other websites
+        if: runner.os == 'Linux'
+        run: |
+          cargo clippy --all-targets --features https -- -D warnings
+          cargo test --features https
 
   emulator:
     runs-on: ubuntu-latest

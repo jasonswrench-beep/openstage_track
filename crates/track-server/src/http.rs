@@ -31,15 +31,16 @@ struct App {
     lrs: Arc<Lrs>,
 }
 
-pub fn router(
+/// The addresses for Track and the package, and those for a lesson on another
+/// website, which may be served somewhere else.
+pub fn routers(
     root: PathBuf,
-    address: SocketAddr,
-    token: &str,
-    outside_token: &str,
+    (address, token): (SocketAddr, &str),
+    (outside_address, outside_token): (SocketAddr, &str),
     session: Arc<Session>,
     stage: Arc<Stage>,
     lrs: Arc<Lrs>,
-) -> Router {
+) -> (Router, Router) {
     let app = App {
         root: Arc::new(root),
         course_base: format!("/{token}/course/").into(),
@@ -49,13 +50,14 @@ pub fn router(
     };
     let host: Arc<str> = address.to_string().into();
     let gate = Gate {
-        host: Arc::clone(&host),
+        host: outside_address.to_string().into(),
         lrs: Arc::clone(&app.lrs),
     };
     let for_outside = for_course(outside_token)
         .layer(DefaultBodyLimit::max(MAX_BODY))
-        .layer(middleware::from_fn_with_state(gate, outside::guard));
-    Router::new()
+        .layer(middleware::from_fn_with_state(gate, outside::guard))
+        .with_state(app.clone());
+    let for_track = Router::new()
         .route(
             &format!("/{token}/player"),
             get(|| async { Html(include_str!("../assets/player.html")) }),
@@ -83,8 +85,8 @@ pub fn router(
         .merge(for_course(token))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(middleware::from_fn_with_state(host, guard))
-        .merge(for_outside)
-        .with_state(app)
+        .with_state(app);
+    (for_track, for_outside)
 }
 
 /// The addresses that a cmi5 or xAPI course itself uses.

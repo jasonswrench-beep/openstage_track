@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - src-tauri/**
+      - crates/track-server/**
       - tests/app/mac/**
       - .github/workflows/mac.yml
   workflow_dispatch:
@@ -70,8 +71,16 @@ jobs:
             lipo "OpenStage Track.app/Contents/MacOS/$program" -verify_arch arm64 x86_64
           done
           ditto -c -k --keepParent "OpenStage Track.app" "$GITHUB_WORKSPACE/OpenStage-Track-mac-test.zip"
+      - name: Make a certificate for a test website, and trust it
+        run: |
+          mkdir "$RUNNER_TEMP/website" && cd "$RUNNER_TEMP/website"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj /CN=localhost \
+            -addext subjectAltName=DNS:localhost -addext extendedKeyUsage=serverAuth -keyout site.key -out site.pem
+          sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain site.pem
       - name: Open the program and play courses in it
         timeout-minutes: 8
+        env:
+          WEBSITE: ${{ runner.temp }}/website
         run: tests/app/mac/check.sh "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app"
       - name: Test a package with the command-line runner
         timeout-minutes: 6

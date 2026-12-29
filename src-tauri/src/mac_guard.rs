@@ -1,36 +1,52 @@
-//! Keeps a course in its frame on a Mac and lets it use the focus there, both in Track's window and in the command-line
-//! runner's.
+//! Keeps a course in its frame on a Mac, lets it use the focus there, and lets a lesson on another website reach Track,
+//! both in Track's window and in the command-line runner's.
 
 use block2::Block;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
-use objc2_foundation::ns_string;
+use objc2_foundation::{
+    ns_string, NSURLAuthenticationChallenge, NSURLAuthenticationMethodServerTrust, NSURLCredential,
+    NSURLProtectionSpace, NSURLSessionAuthChallengeDisposition,
+};
+use objc2_security::{SecCertificate, SecTrust};
 use objc2_web_kit::{
     WKContentWorld, WKFrameInfo, WKNavigationAction, WKNavigationActionPolicy,
     WKNavigationDelegate, WKWebView,
 };
 use tauri::Url;
 
-/// Tauri's own object for the same job. It gets everything that is not handled here.
-type Tauri = Retained<AnyObject>;
+struct Parts {
+    /// Tauri's own object for the same job. It gets everything that is not handled here. The windows that a course opens
+    /// from Track's window have none.
+    tauri: Option<Retained<AnyObject>>,
+    /// The view shows a page of Track's own, which a course must not replace.
+    is_own: bool,
+}
 
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[ivars = Tauri]
+    #[ivars = Parts]
     struct Navigation;
 
     impl Navigation {
         #[unsafe(method(respondsToSelector:))]
         fn responds(&self, selector: Sel) -> bool {
             let own: bool = unsafe { msg_send![super(self), respondsToSelector: selector] };
-            own || unsafe { msg_send![&**self.ivars(), respondsToSelector: selector] }
+            own || self
+                .ivars()
+                .tauri
+                .as_ref()
+                .is_some_and(|tauri| unsafe { msg_send![&**tauri, respondsToSelector: selector] })
         }
 
         #[unsafe(method(forwardingTargetForSelector:))]
         fn forward(&self, _selector: Sel) -> *const AnyObject {
-            &**self.ivars()
+            self.ivars()
+                .tauri
+                .as_ref()
+                .map_or(std::ptr::null(), Retained::as_ptr)
         }
     }
 
@@ -46,11 +62,13 @@ define_class!(
             action: &WKNavigationAction,
             decide: &Block<dyn Fn(WKNavigationActionPolicy)>,
         ) {
+            let Parts { tauri, is_own } = self.ivars();
             let frame = unsafe { action.targetFrame() };
-            let whole_window = frame
-                .as_ref()
-                .is_some_and(|frame| unsafe { frame.isMainFrame() });
-            if let Some(frame) = frame.filter(|_| !whole_window) {
+            let whole_window = *is_own
+                && frame
+                    .as_ref()
+                    .is_some_and(|frame| unsafe { frame.isMainFrame() });
+            if let Some(frame) = frame.filter(|_| *is_own && !whole_window) {
                 allow_focus(view, &frame);
             }
             let address = unsafe { action.request() }
@@ -61,17 +79,64 @@ define_class!(
                 decide.call((WKNavigationActionPolicy::Cancel,));
                 return;
             }
+            let Some(tauri) = tauri else {
+                decide.call((WKNavigationActionPolicy::Allow,));
+                return;
+            };
             unsafe {
                 msg_send![
-                    &**self.ivars(),
+                    &**tauri,
                     webView: view,
                     decidePolicyForNavigationAction: action,
                     decisionHandler: decide
                 ]
             }
         }
+
+        /// WebKit lets no https page reach Track's server over plain http. So the server answers lessons on other
+        /// websites over https, with a certificate that it made itself. Only that one is accepted here, and only from
+        /// this computer. macOS checks all others as if this method were not there.
+        #[unsafe(method(webView:didReceiveAuthenticationChallenge:completionHandler:))]
+        fn identify(
+            &self,
+            _view: &WKWebView,
+            challenge: &NSURLAuthenticationChallenge,
+            answer: &Block<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>,
+        ) {
+            match track_itself(&challenge.protectionSpace()) {
+                Some(credential) => answer.call((
+                    NSURLSessionAuthChallengeDisposition::UseCredential,
+                    Retained::as_ptr(&credential).cast_mut(),
+                )),
+                None => answer.call((
+                    NSURLSessionAuthChallengeDisposition::RejectProtectionSpace,
+                    std::ptr::null_mut(),
+                )),
+            }
+        }
     }
 );
+
+/// What to answer if the server that shows its certificate is Track's own.
+fn track_itself(server: &NSURLProtectionSpace) -> Option<Retained<NSURLCredential>> {
+    let is_certificate =
+        &*server.authenticationMethod() == unsafe { NSURLAuthenticationMethodServerTrust };
+    if !is_certificate || server.host().to_string() != "127.0.0.1" {
+        return None;
+    }
+    // SAFETY: Apple declares both methods with a SecTrustRef. The space keeps it for as long as this runs, and the
+    // chain holds certificates only.
+    unsafe {
+        let trust: *mut SecTrust = msg_send![server, serverTrust];
+        let trust = trust.as_ref()?;
+        let chain = trust.certificate_chain()?;
+        let shown = chain.cast_unchecked::<SecCertificate>().get(0)?.data();
+        if Some(shown.as_bytes_unchecked()) != track_server::own_certificate() {
+            return None;
+        }
+        msg_send![objc2::class!(NSURLCredential), credentialForTrust: trust]
+    }
+}
 
 /// Lets a course put the focus somewhere as soon as it loads, as it may in an LMS.
 ///
@@ -96,9 +161,29 @@ pub fn keep_page(main: &Retained<WKWebView>) {
     let mtm = MainThreadMarker::new().expect("Tauri runs this on the main thread");
     // SAFETY: Tauri sets this object when it makes the view and keeps it as long as the view.
     let navigation = unsafe { main.navigationDelegate() }.expect("Tauri sets a navigation handler");
-    let navigation = mtm.alloc::<Navigation>().set_ivars(navigation.into());
+    let parts = Parts {
+        tauri: Some(navigation.into()),
+        is_own: true,
+    };
+    guard(main, parts, mtm);
+}
+
+/// Call once for each window that a course opens, so that a lesson there can reach Track too.
+pub fn let_reach_track(opened: &WKWebView) {
+    let mtm = MainThreadMarker::new().expect("WebKit and Tauri run this on the main thread");
+    // SAFETY: If Tauri sets this object, it keeps it as long as the view.
+    let navigation = unsafe { opened.navigationDelegate() };
+    let parts = Parts {
+        tauri: navigation.map(Into::into),
+        is_own: false,
+    };
+    guard(opened, parts, mtm);
+}
+
+fn guard(view: &WKWebView, parts: Parts, mtm: MainThreadMarker) {
+    let navigation = mtm.alloc::<Navigation>().set_ivars(parts);
     let navigation: Retained<Navigation> = unsafe { msg_send![super(navigation), init] };
-    unsafe { main.setNavigationDelegate(Some(ProtocolObject::from_ref(&*navigation))) };
-    // The view holds this only weakly. There is one such view, so it may stay until the program ends.
+    unsafe { view.setNavigationDelegate(Some(ProtocolObject::from_ref(&*navigation))) };
+    // The view holds this only weakly. It is small and there are few such views, so it may stay until the program ends.
     std::mem::forget(navigation);
 }
