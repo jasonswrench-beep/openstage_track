@@ -31,7 +31,7 @@ pub fn check(package: &mut Package, limits: &Limits, report: &mut Report) {
     let Some(document) = manifest::parse(&text, &path, report) else {
         return;
     };
-    let mut checker = Checker::new(package, &path, &text, report);
+    let mut checker = Checker::new(Some(package), &path, &text, report);
     if checker.check_root(&document, "tincan", NAMESPACE) {
         check_activities(&mut checker, &document);
     }

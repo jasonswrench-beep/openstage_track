@@ -345,14 +345,14 @@
     try {
       if (holder && holder.contentWindow?.location.href === "about:blank") return false;
     } catch {
-      return true;
+      return holder?.dataset.loading === void 0;
     }
     return documentsIn(player).every(({ document: document2 }) => document2.readyState === "complete" || !fully && document2.readyState === "interactive");
   }
   async function open(url) {
     const next = document.createElement("iframe");
     next.title = "Course";
-    next.allow = "autoplay; fullscreen";
+    next.allow = "autoplay; fullscreen; loopback-network";
     next.src = url;
     const loaded = new Promise((resolve) => next.addEventListener("load", resolve, { once: true }));
     main.replaceChildren(next);

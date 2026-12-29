@@ -339,7 +339,7 @@ impl State {
                 "more": "",
             });
             if let Some(next) = next {
-                let mut address = format!("{}statements?{FROM}={next}", self.endpoint_path);
+                let mut address = format!("{}statements?{FROM}={next}", self.endpoint_path());
                 for (name, value) in request.query.iter().filter(|(name, _)| *name != FROM) {
                     address += &format!("&{name}={}", super::encode(value));
                 }

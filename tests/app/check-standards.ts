@@ -2,14 +2,17 @@
 // runner as well, checks that both give the same results. check-course.ts covers the window itself, with SCORM 1.2.
 //   npm run test:app:standards -- path\to\openstage-track.exe [path\to\openstage-track-cli.exe]
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
+import { courseStructure, lessonFiles } from "../../test-packages/build-xapi.mjs";
 import { start } from "./program.ts";
 import { steady } from "./steady.ts";
+import { startWebsite } from "./website.ts";
 
 const [program, runner] = process.argv.slice(2);
 if (!program) throw new Error("Say which program to check.");
@@ -25,10 +28,15 @@ const courses = [
   { path: "cmi5/good/single-au.zip", statements: 6 },
   { path: "cmi5/good/own-window.zip", statements: 6 },
   { path: "xapi/good/single-activity.zip", statements: 3 },
+  // A lesson on another website, in a course structure without a zip.
+  { path: "cmi5.xml", statements: 6 },
 ];
+const site = await startWebsite(lessonFiles());
+const outside = join(folder, "cmi5.xml");
+writeFileSync(outside, courseStructure(`${site.origin}/index.html`));
 
 for (const { path, statements } of courses) {
-  const course = fileURLToPath(new URL(`../../test-packages/${path}`, import.meta.url));
+  const course = path === "cmi5.xml" ? outside : fileURLToPath(new URL(`../../test-packages/${path}`, import.meta.url));
   const app = start(program, [course]);
   try {
     const { browser, page } = await app.connect();
@@ -63,8 +71,10 @@ for (const { path, statements } of courses) {
 
     if (runner) {
       const file = join(folder, "report.json");
-      const run = spawnSync(runner, [course, "--scenario", SCENARIO, "--report", file], { encoding: "utf8", timeout: 120_000, windowsHide: true });
-      assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+      // Not spawnSync, because the website has to answer meanwhile.
+      const run = spawn(runner, [course, "--scenario", SCENARIO, "--report", file], { stdio: "inherit", timeout: 120_000, windowsHide: true });
+      const [status] = await once(run, "exit");
+      assert.equal(status, 0, `The runner failed on ${path}.`);
       assert.deepEqual(steady(JSON.parse(readFileSync(file, "utf8")).scenarios), steady(theirs), `The runner and the window must give the same results for ${path}.`);
     }
     console.log(`${path} played${runner ? ", and the runner gave the same results" : ""}.`);
@@ -72,3 +82,4 @@ for (const { path, statements } of courses) {
     await app.stop();
   }
 }
+site.stop();

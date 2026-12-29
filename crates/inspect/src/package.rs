@@ -46,6 +46,13 @@ pub fn open_file(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+/// Whether this is an XML file and not a zip, going by its name and its beginning.
+pub fn is_xml(path: &Path, file: &mut File) -> bool {
+    path.extension()
+        .is_some_and(|ending| ending.eq_ignore_ascii_case("xml"))
+        && !starts_as_zip(file)
+}
+
 /// Whether the file begins as zip files do. Leaves it at its beginning.
 fn starts_as_zip(file: &mut File) -> bool {
     let mut start = [0; 2];
@@ -373,7 +380,17 @@ impl From<io::Error> for ExtractError {
     }
 }
 
+/// Makes the folder, or makes sure that nothing is in it.
+fn make_empty(folder: &Path) -> Result<(), ExtractError> {
+    fs::create_dir_all(folder)?;
+    if fs::read_dir(folder)?.next().is_some() {
+        return Err(ExtractError::DestinationNotEmpty);
+    }
+    Ok(())
+}
+
 /// Unpacks a package into `destination`, which must be empty or not exist yet.
+/// It stays empty for a cmi5 course structure without a zip.
 ///
 /// The whole zip is checked before anything is written, and unsafe packages
 /// are refused outright rather than unpacked in part. If writing itself fails,
@@ -384,8 +401,12 @@ pub fn extract_file(
     limits: &Limits,
 ) -> Result<(), ExtractError> {
     let destination = destination.as_ref();
+    let mut file = open_file(package.as_ref())?;
+    if is_xml(package.as_ref(), &mut file) {
+        return make_empty(destination);
+    }
     let mut report = Report::default();
-    let opened = Package::open(open_file(package.as_ref())?, limits, &mut report);
+    let opened = Package::open(file, limits, &mut report);
 
     // Backslashes were already turned into folders, so they are harmless here.
     // Other illegal names are not: on Windows "a:b" writes to a hidden stream.
@@ -410,10 +431,7 @@ pub fn extract_file(
         }
     };
 
-    fs::create_dir_all(destination)?;
-    if fs::read_dir(destination)?.next().is_some() {
-        return Err(ExtractError::DestinationNotEmpty);
-    }
+    make_empty(destination)?;
     let mut remaining = limits.max_total_size;
     for entry in &package.entries {
         let mut target = destination.to_path_buf();

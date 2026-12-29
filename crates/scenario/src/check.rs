@@ -292,6 +292,9 @@ impl Facts<'_> {
     }
 
     fn screen(&self, test: &ScreenTest) -> Tested {
+        if self.lesson.is_outside() {
+            return Err("Track can't see what a lesson on another website shows.".into());
+        }
         if let Some(texts) = &test.shows {
             let found = texts
                 .iter()

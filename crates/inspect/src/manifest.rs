@@ -51,17 +51,25 @@ pub(crate) fn read(
     let bytes = match package.read(path, limits.max_manifest_size) {
         Ok(bytes) => bytes,
         Err(CopyError::TooLarge) => {
-            let message = format!(
-                "The manifest is larger than the limit of {} bytes.",
-                limits.max_manifest_size
-            );
-            report.entry_error(Code::ZipLimitExceeded, path, message);
+            report.entry_error(Code::ZipLimitExceeded, path, too_large(limits));
             return None;
         }
         // Reading every entry has already reported this.
         Err(CopyError::Failed(_)) => return None,
     };
-    decode(&bytes)
+    to_text(&bytes, path, report)
+}
+
+pub(crate) fn too_large(limits: &Limits) -> String {
+    format!(
+        "The manifest is larger than the limit of {} bytes.",
+        limits.max_manifest_size
+    )
+}
+
+/// Decodes a manifest of any standard, or reports why it can't be decoded.
+pub(crate) fn to_text(bytes: &[u8], path: &str, report: &mut Report) -> Option<String> {
+    decode(bytes)
         .map_err(|message| {
             report.add(
                 Code::ManifestMalformed,

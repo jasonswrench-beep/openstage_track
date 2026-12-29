@@ -593,3 +593,63 @@ fn reports_use_stable_names() {
     assert_eq!(json["code"], "file-case-mismatch");
     assert_eq!(json["severity"], "error");
 }
+
+const STRUCTURE: &str = r#"<courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
+  <course id="https://example.com/course">
+    <title><langstring>Course</langstring></title>
+    <description><langstring>About</langstring></description>
+  </course>
+  <au id="https://example.com/lesson">
+    <title><langstring>Lesson</langstring></title>
+    <description><langstring>About</langstring></description>
+    <url>https://example.com/lesson/index.html?a=b</url>
+  </au>
+</courseStructure>"#;
+
+#[test]
+fn a_cmi5_course_structure_can_come_without_a_zip() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("My course.XML");
+    let inspect = |content: &str| {
+        fs::write(&file, content).unwrap();
+        inspect_file(&file).unwrap()
+    };
+    let report = inspect(STRUCTURE);
+    assert_eq!(report.findings, []);
+    assert_eq!(report.manifest.as_deref(), Some("My course.XML"));
+    let addresses: Vec<_> = report.items.iter().map(|item| &*item.href).collect();
+    assert_eq!(addresses, ["https://example.com/lesson/index.html?a=b"]);
+    let unpacked = folder.path().join("unpacked");
+    extract_file(&file, &unpacked, &Limits::default()).unwrap();
+    assert_eq!(fs::read_dir(&unpacked).unwrap().count(), 0);
+
+    let relative =
+        inspect(&STRUCTURE.replace("https://example.com/lesson/index.html", "index.html"));
+    assert_eq!(codes(&relative), [Code::FileMissing]);
+    assert_eq!(relative.findings[0].line, Some(9));
+    assert!(relative.items.is_empty());
+
+    let other = inspect(MANIFEST);
+    assert_eq!(codes(&other), [Code::ManifestMissing]);
+    assert_eq!(other.standard, None);
+    assert!(other.findings[0].message.contains("open the whole zip"));
+    assert_eq!(
+        codes(&inspect("<courseStructure>")),
+        [Code::ManifestMalformed]
+    );
+
+    // A zip is one whatever its name says.
+    fs::write(&file, zip(&[("cmi5.xml", STRUCTURE.as_bytes())])).unwrap();
+    assert_eq!(
+        inspect_file(&file).unwrap().manifest.as_deref(),
+        Some("cmi5.xml")
+    );
+
+    fs::write(&file, STRUCTURE).unwrap();
+    let limits = Limits {
+        max_manifest_size: 100,
+        ..Limits::default()
+    };
+    let report = inspect_file_with(&file, &limits).unwrap();
+    assert_eq!(codes(&report), [Code::ZipLimitExceeded]);
+}

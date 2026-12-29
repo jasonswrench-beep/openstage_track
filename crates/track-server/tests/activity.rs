@@ -729,3 +729,80 @@ fn only_the_course_s_own_origin_reaches_the_store() {
         ["version-unsupported", "version-header-missing"]
     );
 }
+
+/// Asks for permission, as a browser does before a page from another website
+/// may send a request.
+fn preflight(bench: &Bench, url: &str, origin: &str) -> Answer {
+    let headers = [
+        ("Origin", origin),
+        ("Access-Control-Request-Method", "PUT"),
+        ("Access-Control-Request-Headers", "authorization"),
+    ];
+    bench.send("OPTIONS", url, &headers, "")
+}
+
+#[test]
+fn a_lesson_on_another_website_reaches_only_what_it_needs() {
+    const SITE: &str = "https://example.com";
+    let mut bench = Bench::new(Kind::Cmi5);
+    let course = Arc::get_mut(&mut bench.course).unwrap();
+    course.activities[0].launch = format!("{SITE}/lesson?lang=en#top");
+    let secret = |play: &Play| {
+        play.parameters["endpoint"]
+            .split('/')
+            .nth(3)
+            .map(String::from)
+    };
+
+    let inside = bench.launch(1, false);
+    let store = format!("{}about", inside.parameters["endpoint"]);
+    let page = inside.parameters["endpoint"].replace("xapi/", "");
+    assert_eq!(preflight(&bench, &store, SITE).status, 403);
+
+    let mut play = bench.launch(0, false);
+    assert!(play
+        .url
+        .starts_with("https://example.com/lesson?lang=en&endpoint="));
+    assert!(play.url.ends_with("#top"));
+    assert_ne!(secret(&play), secret(&inside));
+    let store = format!("{}statements", play.parameters["endpoint"]);
+    let asked = preflight(&bench, &store, SITE);
+    assert_eq!(asked.status, 204);
+    assert_eq!(asked.headers["access-control-allow-origin"], SITE);
+    assert_eq!(
+        asked.headers["access-control-allow-headers"],
+        "authorization"
+    );
+
+    // Track's own pages, the package and the address for other lessons stay shut.
+    let own = [("Origin", SITE)];
+    for path in ["activity", "stage", "course/index.html", "xapi/about"] {
+        let answer = bench.send("GET", &format!("{page}{path}"), &own, "");
+        assert_eq!(answer.status, 403, "{path}");
+        let outside = play.parameters["endpoint"].replace("xapi/", path);
+        if path != "xapi/about" {
+            assert_eq!(bench.send("GET", &outside, &own, "").status, 404, "{path}");
+        }
+    }
+
+    // Once the course has fetched its token, no other website gets in.
+    let token = bench.send("POST", &play.parameters["fetch"], &own, "");
+    assert_eq!(token.headers["access-control-allow-origin"], SITE);
+    play.token = format!("Basic {}", token.json()["auth-token"].as_str().unwrap());
+    assert_eq!(
+        preflight(&bench, &store, "https://evil.example").status,
+        403
+    );
+    let state = play.state("LMS.LaunchData");
+    let data = play.request_with("GET", &state, "", &own);
+    assert_eq!(data.status, 200);
+    assert!(data.headers["access-control-expose-headers"].contains("ETag"));
+    let back = data.json()["returnURL"].as_str().unwrap().to_string();
+    assert_eq!(bench.send("GET", &back, &[], "").status, 200);
+    let foreign = [("Origin", "https://evil.example")];
+    assert_eq!(play.request_with("GET", &state, "", &foreign).status, 403);
+
+    // A lesson in the package closes that door again.
+    bench.launch(1, false);
+    assert_eq!(preflight(&bench, &store, SITE).status, 403);
+}

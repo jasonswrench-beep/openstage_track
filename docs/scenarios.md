@@ -116,6 +116,10 @@ run on these courses, nor one with a mastery score on xAPI.
 
 A cmi5 course that asks for a window of its own stays in Track's window during a scenario, so that Track can click in it.
 
+A lesson on another website opens and closes in a scenario like any other, and what it reports is checked. A browser
+doesn't let Track look into its page, though. A scenario that clicks or types can't run on it, `screen` checks are
+skipped, and what you do there can't be replayed or saved.
+
 ## Lessons that are locked at first
 
 A SCORM 2004 course can keep a lesson closed until the learner has done another one. A scenario starts as a new learner,

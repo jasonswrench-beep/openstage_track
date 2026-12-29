@@ -16,6 +16,9 @@ The manifest's name decides the standard: `cmi5.xml`, `imsmanifest.xml` or `tinc
 package has more than one, one in its proper place comes first, then cmi5, SCORM and xAPI in that
 order. `report.course` and each item's `activity` are filled in for cmi5 and xAPI only.
 
+A file whose name ends in `.xml` is taken as a cmi5 course structure without a zip, which cmi5 allows. All its lessons
+must have whole addresses. `extract_file` then leaves the folder empty.
+
 To see a report as JSON, run `cargo run --example inspect course.zip`.
 
 ## Findings
@@ -32,14 +35,14 @@ from another is left out.
 | `path-too-long` (warning) | Over 200 characters |
 | `path-illegal-character` | A file or empty folder whose name Windows refuses, or a backslash |
 | `path-case-collision` | Two files whose names differ only in case |
-| `manifest-missing`, `manifest-not-at-root` | No manifest, or it is in a subfolder, or there are several courses in subfolders |
+| `manifest-missing`, `manifest-not-at-root` | No manifest, or an XML file that isn't a course structure, or it is in a subfolder, or there are several courses in subfolders |
 | `manifest-malformed` | Not well-formed XML |
 | `manifest-invalid` | Breaks the schema (error) or a SCORM rule beyond it (warning) |
 | `metadata-missing` | No schema name or version. A warning in SCORM 1.2 |
 | `identifier-duplicate`, `identifier-invalid` | Used twice, or not a legal XML ID (in cmi5 and xAPI, not a full address) |
 | `reference-unresolved` | Points at an identifier that doesn't exist |
 | `reference-outside-package` | A file reference that leaves the package |
-| `file-missing`, `file-case-mismatch` | Not in the package, or there with different case |
+| `file-missing`, `file-case-mismatch` | Not in the package, or there with different case. Also a lesson without a whole address when there is no zip |
 | `launch-missing` | An item, or the whole package, has nothing to open |
 | `launch-not-loadable` | The launch file is empty |
 | `launch-parameter-conflict` | The launch address of a cmi5 or xAPI activity already has a parameter that the LMS adds |
@@ -76,7 +79,6 @@ the network.
   `webcontent`.
 - For cmi5, the rules restate `CourseStructure.xsd` from the published specification. xAPI itself
   defines no packages, so `tincan.xml` is checked against the published convention for it.
-- A cmi5 course structure without a zip around it can't be opened yet.
 - SCORM 1.2 gives no path length limit. 200 is this library's choice and can be changed in `Limits`.
 - Manifests inside the manifest are not read in SCORM 2004.
 - Files that are in the zip but not in the manifest are not reported.

@@ -10,6 +10,8 @@ Tests a course package without opening a window, and writes a report.
 openstage-track-cli <package.zip> --report <file> [options]
 openstage-track-cli --list
 
+The package can also be a cmi5.xml by itself.
+
   --report <file>      Where to write the report. The end of the name picks the
                        type: .html, .pdf or .json. Can be given more than once.
   --scenario <which>   A scenario's id, or a scenario file ending in .json. Can

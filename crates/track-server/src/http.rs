@@ -14,6 +14,7 @@ use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
 use crate::lrs::{self, parse_query, Lrs};
+use crate::outside::{self, Gate};
 use crate::session::{LaunchInfo, Message, Session};
 use crate::stage::{Answer, Order, Stage};
 
@@ -34,6 +35,7 @@ pub fn router(
     root: PathBuf,
     address: SocketAddr,
     token: &str,
+    outside_token: &str,
     session: Arc<Session>,
     stage: Arc<Stage>,
     lrs: Arc<Lrs>,
@@ -46,6 +48,13 @@ pub fn router(
         lrs,
     };
     let host: Arc<str> = address.to_string().into();
+    let gate = Gate {
+        host: Arc::clone(&host),
+        lrs: Arc::clone(&app.lrs),
+    };
+    let for_outside = for_course(outside_token)
+        .layer(DefaultBodyLimit::max(MAX_BODY))
+        .layer(middleware::from_fn_with_state(gate, outside::guard));
     Router::new()
         .route(
             &format!("/{token}/player"),
@@ -66,28 +75,36 @@ pub fn router(
             get(|| async { Html(include_str!("../assets/activity.html")) }),
         )
         .route(&format!("/{token}/activity.js"), get(activity_script))
-        .route(
-            &format!("/{token}/activity/closed"),
-            get(|| async { Html(include_str!("../assets/closed.html")) }),
-        )
         .route(&format!("/{token}/activity/start"), post(start_activity))
         .route(
             &format!("/{token}/activity/launches/{{launch}}/closing"),
             post(close_activity),
+        )
+        .merge(for_course(token))
+        .layer(DefaultBodyLimit::max(MAX_BODY))
+        .layer(middleware::from_fn_with_state(host, guard))
+        .merge(for_outside)
+        .with_state(app)
+}
+
+/// The addresses that a cmi5 or xAPI course itself uses.
+fn for_course(token: &str) -> Router<App> {
+    Router::new()
+        .route(
+            &format!("/{token}/activity/closed"),
+            get(|| async { Html(include_str!("../assets/closed.html")) }),
         )
         .route(
             &format!("/{token}/activity/fetch/{{key}}"),
             any(fetch_token),
         )
         .route(&format!("/{token}/xapi/{{*resource}}"), any(record_store))
-        .layer(DefaultBodyLimit::max(MAX_BODY))
-        .layer(middleware::from_fn_with_state(host, guard))
-        .with_state(app)
 }
 
 /// The socket already refuses other computers. This also stops web pages in a
 /// browser on this computer from reaching the server under another name (DNS
-/// rebinding) or from another origin, and keeps responses out of caches.
+/// rebinding) or from another origin, and keeps responses out of caches. A lesson
+/// on another website uses other addresses, which `outside.rs` guards.
 async fn guard(State(host): State<Arc<str>>, request: Request, next: Next) -> Response {
     let allowed = is_own_request(request.headers(), &host);
     if !allowed {
@@ -101,10 +118,13 @@ async fn guard(State(host): State<Arc<str>>, request: Request, next: Next) -> Re
 }
 
 fn is_own_request(headers: &HeaderMap, host: &str) -> bool {
-    let is_host = |value: &HeaderValue| value.as_bytes() == host.as_bytes();
     let is_origin = |value: &HeaderValue| value.as_bytes() == format!("http://{host}").as_bytes();
+    is_for_host(headers, host) && headers.get(header::ORIGIN).is_none_or(is_origin)
+}
+
+pub fn is_for_host(headers: &HeaderMap, host: &str) -> bool {
+    let is_host = |value: &HeaderValue| value.as_bytes() == host.as_bytes();
     headers.get(header::HOST).is_some_and(is_host)
-        && headers.get(header::ORIGIN).is_none_or(is_origin)
 }
 
 async fn player_script() -> impl IntoResponse {
@@ -189,9 +209,13 @@ async fn fetch_token(
     State(app): State<App>,
     UrlPath(key): UrlPath<String>,
     method: Method,
+    headers: HeaderMap,
     _body: Bytes,
 ) -> Response {
-    respond(app.lrs.fetch(&key, method.as_str()))
+    let origin = headers
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok());
+    respond(app.lrs.fetch(&key, method.as_str(), origin))
 }
 
 async fn record_store(

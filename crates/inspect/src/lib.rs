@@ -14,7 +14,11 @@ pub mod scorm2004;
 mod structure;
 mod tincan;
 
-use std::{io, path::Path};
+use std::{
+    fs::File,
+    io::{self, Read},
+    path::Path,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -121,7 +125,8 @@ pub struct LaunchItem {
     pub organization: String,
     pub title: Option<String>,
     /// URL relative to the package root, with `xml:base` and the item's
-    /// `parameters` applied. Absolute if the manifest names an outside URL.
+    /// `parameters` applied. Absolute if the manifest names an outside URL,
+    /// which can have any scheme.
     pub href: String,
     /// `sco` or `asset`.
     pub scorm_type: Option<String>,
@@ -262,7 +267,8 @@ impl Default for Limits {
     }
 }
 
-/// Inspects a package with the default [`Limits`].
+/// Inspects a package with the default [`Limits`]: a zip, or a cmi5 course
+/// structure as an XML file by itself.
 ///
 /// Problems with the package are findings. An `Err` means the file could not
 /// be opened at all.
@@ -272,8 +278,13 @@ pub fn inspect_file(path: impl AsRef<Path>) -> io::Result<Report> {
 
 /// Inspects a package with the given limits.
 pub fn inspect_file_with(path: impl AsRef<Path>, limits: &Limits) -> io::Result<Report> {
-    let file = package::open_file(path.as_ref())?;
+    let path = path.as_ref();
+    let mut file = package::open_file(path)?;
     let mut report = Report::default();
+    if package::is_xml(path, &mut file) {
+        inspect_alone(path, file, limits, &mut report)?;
+        return Ok(report);
+    }
     if let Some(mut package) = package::Package::open(file, limits, &mut report) {
         if structure::holds_several(&package, &mut report) {
             return Ok(report);
@@ -285,4 +296,19 @@ pub fn inspect_file_with(path: impl AsRef<Path>, limits: &Limits) -> io::Result<
         }
     }
     Ok(report)
+}
+
+fn inspect_alone(path: &Path, file: File, limits: &Limits, report: &mut Report) -> io::Result<()> {
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    let name = name.to_string_lossy();
+    let mut bytes = Vec::new();
+    // One more than allowed, to tell a file that is too large.
+    file.take(limits.max_manifest_size.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limits.max_manifest_size {
+        report.entry_error(Code::ZipLimitExceeded, &name, manifest::too_large(limits));
+    } else {
+        cmi5::check_alone(&name, &bytes, report);
+    }
+    Ok(())
 }
