@@ -274,11 +274,24 @@ func browserFeatures(_ track: Track) throws {
   }
 }
 
+/// Presses an email link in a window that a course opened.
+func emailLink(_ track: Track) throws {
+  let mail = { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.mail").first }
+  try check(mail() == nil, "the mail program is not open yet")
+  try track.click("mail")
+  let opened = try waitFor("an email link to open the mail program") { mail() }
+  print("ok: an email link in the course's own window opens the mail program")
+  opened.forceTerminate()
+}
+
 /// A lesson on another website, in the course's frame or in a window that it opens.
 func onWebsite(_ track: Track) throws {
   try track.playByKeyboard()
   _ = try waitFor("the lesson to report from its website") { track.data().contains("cmi5.course.satisfied") ? true : nil }
   print("ok: a lesson on an https website reports to Track")
+  let other = try waitFor("an answer from another server") { track.says("other").contains("other server") ? track.says("other") : nil }
+  try check(other.contains("refused") && !other.contains("reached"), "a server at Track's address with another certificate is refused")
+  if track.find("mail") != nil { try emailLink(track) }
   try track.click("close-course")
   // Not "log", because the lesson in its own window has an element of that name too.
   _ = try waitFor("the course to close") { track.says("pane-log").contains("Course closed") ? true : nil }

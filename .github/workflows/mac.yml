@@ -71,11 +71,15 @@ jobs:
             lipo "OpenStage Track.app/Contents/MacOS/$program" -verify_arch arm64 x86_64
           done
           ditto -c -k --keepParent "OpenStage Track.app" "$GITHUB_WORKSPACE/OpenStage-Track-mac-test.zip"
-      - name: Make a certificate for a test website, and trust it
+      - name: Make certificates for two test websites, and trust one
         run: |
           mkdir "$RUNNER_TEMP/website" && cd "$RUNNER_TEMP/website"
-          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj /CN=localhost \
-            -addext subjectAltName=DNS:localhost -addext extendedKeyUsage=serverAuth -keyout site.key -out site.pem
+          certificate() {
+            openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj /CN=test \
+              -addext "subjectAltName=$2" -addext extendedKeyUsage=serverAuth -keyout "$1.key" -out "$1.pem"
+          }
+          certificate site DNS:localhost
+          certificate other IP:127.0.0.1
           sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain site.pem
       - name: Open the program and play courses in it
         timeout-minutes: 8

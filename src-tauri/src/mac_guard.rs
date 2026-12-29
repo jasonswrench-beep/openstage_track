@@ -4,7 +4,7 @@
 use block2::Block;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject, Sel};
-use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_foundation::{
     ns_string, NSURLAuthenticationChallenge, NSURLAuthenticationMethodServerTrust, NSURLCredential,
     NSURLProtectionSpace, NSURLSessionAuthChallengeDisposition,
@@ -34,11 +34,11 @@ define_class!(
         #[unsafe(method(respondsToSelector:))]
         fn responds(&self, selector: Sel) -> bool {
             let own: bool = unsafe { msg_send![super(self), respondsToSelector: selector] };
-            own || self
-                .ivars()
-                .tauri
-                .as_ref()
-                .is_some_and(|tauri| unsafe { msg_send![&**tauri, respondsToSelector: selector] })
+            match &self.ivars().tauri {
+                Some(tauri) => own || unsafe { msg_send![&**tauri, respondsToSelector: selector] },
+                // WebKit does more by itself if nobody answers this, such as opening an email link in the mail program.
+                None => own && selector != sel!(webView:decidePolicyForNavigationAction:decisionHandler:),
+            }
         }
 
         #[unsafe(method(forwardingTargetForSelector:))]
@@ -79,6 +79,7 @@ define_class!(
                 decide.call((WKNavigationActionPolicy::Cancel,));
                 return;
             }
+            // `responds` says no without Tauri's object, so WebKit doesn't come here then.
             let Some(tauri) = tauri else {
                 decide.call((WKNavigationActionPolicy::Allow,));
                 return;
