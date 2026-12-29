@@ -36,11 +36,18 @@ export function addPlayProblems(problems: PlayProblem[], entries: readonly LogEn
 const whenPlayed = ({ code, lines }: PlayProblem) =>
   `Found while playing, call log line ${lines[0]}${lines.length > 1 ? ` and ${lines.length - 1} more` : ""} (${code})`;
 
-/** Lists what the package checks found, then what came up while its lessons were played. */
-export function showFindings(body: HTMLElement, findings: readonly Finding[], played: readonly PlayProblem[] = []): void {
+/**
+ * Lists what the package checks found, then what came up while its lessons were played. A package that can't be played has
+ * not passed, even if the checks found nothing.
+ */
+export function showFindings(body: HTMLElement, findings: readonly Finding[], played: readonly PlayProblem[], playable: boolean): void {
   body.replaceChildren(
     findings.length + played.length === 0
-      ? el("p", { class: "empty" }, "✓ Passed. No problems were found.")
+      ? el(
+          "p",
+          { class: "empty" },
+          playable ? "✓ Passed. No problems were found." : "✖ Not passed. The package checks found no problems, but Track can't play this package.",
+        )
       : el(
           "ul",
           { class: "findings", role: "list" },

@@ -40,7 +40,7 @@ test.beforeAll(async () => {
 const open = async (page: Page, bridge: Bridge, name: string, folder = packages) => {
   bridge.choice = join(folder, name);
   await page.getByRole("button", { name: "Open package" }).click();
-  await expect(page.locator("#announce")).toHaveText(new RegExp(`^${name.split("/").at(-1)} is open`));
+  await expect(page.locator("#announce")).toHaveText(new RegExp(`^${name.split("/").at(-1)} (is open|can't be played)`));
 };
 const lessons = (page: Page) => page.getByRole("treeitem").filter({ hasNot: page.getByRole("treeitem") });
 const lines = (page: Page) => page.locator("#log tbody tr");
@@ -117,6 +117,24 @@ test("a problem found while playing is listed with the others, and a long value 
   // Another package starts with a clean list.
   await open(page, bridge, "good/single-sco.zip");
   await expect(heading).toHaveText("Problems (0)");
+});
+
+test("a package that can't be played never shows as passed, even if the checks found nothing", async ({ page, bridge }) => {
+  // Stands in for a reason that only comes up while unpacking, such as a full disk.
+  await page.addInitScript(() => {
+    const internals = (window as any).__TAURI_INTERNALS__;
+    if (!internals) return;
+    const invoke = internals.invoke;
+    internals.invoke = async (command: string, args: unknown) => {
+      const answer = await invoke(command, args);
+      return command === "open_package" ? { ...answer, cannotPlay: "The disk is full." } : answer;
+    };
+  });
+  await page.goto("/");
+  await open(page, bridge, "good/single-sco.zip");
+  await expect(page.locator("#announce")).toHaveText("single-sco.zip can't be played. No problems found.");
+  await expect(page.locator("#tree")).toContainText("The disk is full.");
+  await expect(page.locator("#problems")).toHaveText("✖ Not passed. The package checks found no problems, but Track can't play this package.");
 });
 
 test("a lesson plays, resumes, starts over and closes", async ({ page, bridge }) => {

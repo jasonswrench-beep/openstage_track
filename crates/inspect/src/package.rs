@@ -1,7 +1,7 @@
 //! Reads the zip. Everything here assumes the file may be hostile.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     fmt,
     fs::{self, File, OpenOptions},
     io::{self, BufReader, Read, Seek},
@@ -110,6 +110,7 @@ impl Package {
         let mut entries: Vec<Entry> = Vec::with_capacity(archive.len());
         let mut by_path = HashMap::new();
         let mut by_folded_path: HashMap<String, usize> = HashMap::new();
+        let mut illegal_folders = Vec::new();
 
         for index in 0..archive.len() {
             let (raw, size, is_link) = match archive.by_index_raw(index) {
@@ -147,8 +148,11 @@ impl Package {
                     &raw,
                     format!("\"{raw}\" is a link to another file, not a file."),
                 );
-            } else if !is_dir {
-                // A folder's problems show up on the files in it.
+            } else if is_dir {
+                if let Some(reason) = paths::illegal_reason(&path) {
+                    illegal_folders.push((path.clone(), reason));
+                }
+            } else {
                 if let Some(reason) = paths::illegal_reason(&raw) {
                     let message =
                         format!("The path \"{raw}\" {reason}. Some systems can't store it.");
@@ -193,6 +197,7 @@ impl Package {
                 is_dir,
             });
         }
+        report_empty_folders(illegal_folders, &entries, report);
         Self {
             archive,
             entries,
@@ -257,6 +262,30 @@ impl Package {
         let index = self.entries[position].index;
         copy_entry(&mut self.archive, index, &mut bytes, max_size)?;
         Ok(bytes)
+    }
+}
+
+/// Reports folders whose names Windows refuses. One with something in it is left
+/// out, because the same name is reported there.
+fn report_empty_folders(
+    mut illegal: Vec<(String, String)>,
+    entries: &[Entry],
+    report: &mut Report,
+) {
+    if illegal.is_empty() {
+        return;
+    }
+    illegal.sort();
+    illegal.dedup();
+    let paths: BTreeSet<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
+    for (path, reason) in illegal {
+        let inside = format!("{path}/");
+        let next = paths.range(inside.as_str()..).next();
+        if next.is_some_and(|next| next.starts_with(&inside)) {
+            continue;
+        }
+        let message = format!("The folder \"{path}\" {reason}. Some systems can't store it.");
+        report.entry_error(Code::PathIllegalCharacter, &path, message);
     }
 }
 
@@ -372,15 +401,6 @@ pub fn extract_file(
             _ => true,
         })
         .map(|finding| finding.message.clone());
-    // The report leaves folders out, because their problems show up on the files
-    // in them. An empty one has none, and on Windows "a/D:/b" leaves the folder.
-    let refused = refused.or_else(|| {
-        let mut folders = opened.iter().flat_map(|package| &package.entries);
-        folders.find_map(|entry| {
-            let reason = paths::illegal_reason(&entry.path).filter(|_| entry.is_dir)?;
-            Some(format!("The folder \"{}\" {reason}.", entry.path))
-        })
-    });
     let mut package = match (opened, refused) {
         (Some(package), None) => package,
         (_, reason) => {

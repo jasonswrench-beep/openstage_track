@@ -79,6 +79,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
 
   let items: LaunchItem[] = [];
   let findings: Finding[] = [];
+  let playable = true;
   let playProblems: PlayProblem[] = [];
   /** The lesson that a person chose, and the one that plays. SCORM 2004 rules can open another one. */
   let asked: number | null = null;
@@ -107,7 +108,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
 
   const showProblems = () => {
     byId("problems-heading").textContent = `Problems (${findings.length + playProblems.length})`;
-    showFindings(byId("problems"), findings, playProblems);
+    showFindings(byId("problems"), findings, playProblems, playable);
   };
 
   /** Shows which lesson plays now that the course has opened another one by itself. */
@@ -204,13 +205,14 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     startLog();
     items = opened.report.items;
     findings = opened.report.findings;
+    playable = opened.cannotPlay === null;
     playProblems = [];
     showFrame(null);
     const usesStatements = opened.report.standard === "cmi5" || opened.report.standard === "xapi";
-    listeners.open(opened.cannotPlay === null ? items.map(titleOf) : [], !usesStatements);
+    listeners.open(playable ? items.map(titleOf) : [], !usesStatements);
     statements.reset(usesStatements);
 
-    if (opened.cannotPlay === null) {
+    if (playable) {
       markLesson = showTree(tree, [treeOf(opened)], (node) => {
         if (/^\d+$/.test(node.id)) void play(Number(node.id));
       });
@@ -225,7 +227,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
     saved("");
     byId("problems-heading").hidden = byId("problems").hidden = false;
     showProblems();
-    say(`${opened.name} is open. ${findings.length === 1 ? "1 problem" : `${findings.length || "No"} problems`} found.`);
+    say(`${opened.name} ${playable ? "is open" : "can't be played"}. ${findings.length === 1 ? "1 problem" : `${findings.length || "No"} problems`} found.`);
   };
 
   /** Opens the package that `choose` names, unless it names none. */

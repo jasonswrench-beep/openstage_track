@@ -439,17 +439,31 @@ fn unsafe_paths_are_reported_and_never_unpacked() {
     }
 }
 
-/// Their names would be harmless in a report, but not on a Windows disk.
 #[test]
-fn empty_folders_with_unsafe_names_are_never_unpacked() {
+fn empty_folders_with_unsafe_names_are_reported_and_never_unpacked() {
     for name in ["x/D:/a/", "x/.. /a/", "x/CON/"] {
         let course = Fixture::with_entry(name, b"");
+        let report = course.inspect();
+        assert_eq!(codes(&report), [Code::PathIllegalCharacter], "{name}");
+        assert_eq!(report.findings[0].severity, Severity::Error);
         assert!(
             matches!(course.extract(), Err(ExtractError::Refused(_))),
             "{name}"
         );
     }
-    assert!(Fixture::with_entry("empty/", b"").extract().is_ok());
+    let harmless = Fixture::with_entry("empty/", b"");
+    assert_eq!(codes(&harmless.inspect()), []);
+    assert!(harmless.extract().is_ok());
+}
+
+#[test]
+fn a_folder_name_is_reported_once_with_what_is_in_it() {
+    let mut entries = vec![("imsmanifest.xml", MANIFEST.as_bytes())];
+    entries.extend(FILES.map(|name| (name, b"content".as_slice())));
+    entries.extend([("x/CON/", b"".as_slice()), ("x/CON/a.txt", b"x")]);
+    let report = Fixture::from_bytes(&zip(&entries)).inspect();
+    assert_eq!(codes(&report), [Code::PathIllegalCharacter]);
+    assert_eq!(report.findings[0].file.as_deref(), Some("x/CON/a.txt"));
 }
 
 #[test]
