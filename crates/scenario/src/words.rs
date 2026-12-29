@@ -21,6 +21,8 @@ pub struct Derived {
     /// Whether it depends on a value in the learner data.
     pub from: fn(&str) -> bool,
     pub read: fn(&BTreeMap<String, String>) -> String,
+    /// What an empty value means, for the results, if "(empty)" doesn't say it.
+    pub unset: Option<&'static str>,
 }
 
 type Names<T> = &'static [(&'static str, Option<T>)];
@@ -135,6 +137,7 @@ const SAVED_STATE: Derived = Derived {
             .collect::<Vec<_>>()
             .join("\n")
     },
+    unset: None,
 };
 
 fn is_true(values: &BTreeMap<String, String>, name: &str) -> bool {
@@ -190,6 +193,7 @@ pub static CMI5: Vocabulary = Vocabulary {
                 let completed = is_true(values, "cmi5.completed");
                 if completed { "completed" } else { "incomplete" }.into()
             },
+            unset: None,
         },
         Derived {
             name: "success",
@@ -205,6 +209,7 @@ pub static CMI5: Vocabulary = Vocabulary {
                 }
                 .into()
             },
+            unset: None,
         },
         SAVED_STATE,
     ],
@@ -255,6 +260,9 @@ pub static XAPI: Vocabulary = Vocabulary {
                 Some("false") => "incomplete".into(),
                 _ => String::new(),
             },
+            unset: Some(
+                "the LMS has no result from the course that says whether the lesson was completed",
+            ),
         },
         Derived {
             name: "success",
@@ -264,6 +272,9 @@ pub static XAPI: Vocabulary = Vocabulary {
                 Some("false") => "failed".into(),
                 _ => String::new(),
             },
+            unset: Some(
+                "the LMS has no result from the course that says whether the learner passed",
+            ),
         },
         SAVED_STATE,
     ],
@@ -299,6 +310,14 @@ impl Vocabulary {
             Some(derived) => (derived.read)(values),
             None => values.get(name).cloned().unwrap_or_default(),
         }
+    }
+
+    /// What to show for an element that has no value.
+    pub fn unset(&self, name: &str) -> &'static str {
+        let derived = self.derived.iter().find(|derived| derived.name == name);
+        derived
+            .and_then(|derived| derived.unset)
+            .unwrap_or("(empty)")
     }
 
     /// Whether a change of the value `changed` can change the element `name`.

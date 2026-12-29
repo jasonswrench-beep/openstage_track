@@ -151,7 +151,7 @@ impl Facts<'_> {
             _ => None,
         });
         let actual = if value.is_empty() {
-            "(empty)".into()
+            self.words.unset(name).into()
         } else {
             quote(value)
         };
