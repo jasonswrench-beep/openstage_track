@@ -192,7 +192,7 @@ test("an xAPI course that never reports completion is told so in the window and 
   await page.getByRole("button", { name: "Done" }).click();
   await expect(results(page)).toBeVisible({ timeout: 60_000 });
 
-  const found = "no statement that the LMS stored says in its result whether the lesson is completed";
+  const found = "the LMS has no result from the course that says whether the lesson was completed";
   const check = results(page).getByRole("row", { name: "The lesson counts as incomplete" });
   await expect(check).toContainText("Warning");
   await expect(check).toContainText(`Expected: completion is "incomplete"`);

@@ -261,7 +261,7 @@ pub static XAPI: Vocabulary = Vocabulary {
                 _ => String::new(),
             },
             unset: Some(
-                "no statement that the LMS stored says in its result whether the lesson is completed",
+                "the LMS has no result from the course that says whether the lesson was completed",
             ),
         },
         Derived {
@@ -273,7 +273,7 @@ pub static XAPI: Vocabulary = Vocabulary {
                 _ => String::new(),
             },
             unset: Some(
-                "no statement that the LMS stored says in its result whether the learner passed",
+                "the LMS has no result from the course that says whether the learner passed",
             ),
         },
         SAVED_STATE,
