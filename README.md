@@ -24,8 +24,7 @@ A cmi5 course can also be a `cmi5.xml` by itself, without a zip, and its lessons
 tree names the website beside such a lesson. Nothing goes there until you play the lesson or run a scenario on it. Then
 Track opens the page there and gives it a made-up learner's name and ID, as an LMS would. Track can't see into such a
 page, so scenarios that click in the course can't run on it, and Track's keyboard shortcuts don't work while the focus
-is in it. On a Mac, a lesson at an `https` address may not be able to report, because Safari's engine can keep such pages
-from reaching programs on the computer.
+is in it.
 
 A SCORM 2004 course can decide the order of its lessons. Track follows its rules, shows buttons such as **Continue** above
 the lesson, and logs each move. If the rules don't let a lesson open, Track says why. **Start over** begins the whole
