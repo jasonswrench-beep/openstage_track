@@ -13,7 +13,7 @@ use objc2_web_kit::{
 };
 use tauri::webview::PlatformWebview;
 
-use crate::mac_guard::keep_page;
+use crate::mac_guard::{keep_page, let_reach_track};
 
 struct Parts {
     /// Tauri's own object for the same job. It gets everything that is not handled here.
@@ -138,6 +138,7 @@ define_class!(
             };
             if let Some(opened) = &opened {
                 unsafe { opened.setUIDelegate(Some(ProtocolObject::from_ref(self))) };
+                let_reach_track(opened);
             }
             opened
         }

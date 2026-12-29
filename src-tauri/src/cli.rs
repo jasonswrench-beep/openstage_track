@@ -399,7 +399,9 @@ fn open_hidden(
     match window {
         Ok(window) => {
             #[cfg(target_os = "macos")]
-            if let Err(error) = window.with_webview(|view| drop(mac_hidden::run_unseen(&view))) {
+            if let Err(error) = window.with_webview(|view| {
+                mac_guard::let_reach_track(&mac_hidden::run_unseen(&view));
+            }) {
                 eprintln!("The course's own window may stand still: {error}");
             }
             NewWindowResponse::Create { window }

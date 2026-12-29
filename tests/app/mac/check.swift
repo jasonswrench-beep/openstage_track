@@ -9,7 +9,7 @@ struct Failure: Error, CustomStringConvertible {
 }
 
 let arguments = CommandLine.arguments
-guard arguments.count == 5 else { fatalError("Run check.sh instead.") }
+guard arguments.count >= 5 else { fatalError("Run check.sh instead.") }
 let (program, simpleCourse, browserCourse, pictures) = (arguments[1], arguments[2], arguments[3], arguments[4])
 
 // MARK: The accessibility tree
@@ -180,7 +180,7 @@ final class Track {
 
   /// Opens the first lesson by keyboard.
   func playByKeyboard() throws {
-    _ = try waitFor("a package to open", seconds: 60) { says("pane-tree").contains(".zip") ? true : nil }
+    _ = try waitFor("a package to open", seconds: 60) { says("pane-tree").contains(".zip") || says("pane-tree").contains(".xml") ? true : nil }
     toFront()
     press("1", .maskCommand)
     try focusIs(in: "pane-tree", after: "Command and 1")
@@ -274,12 +274,36 @@ func browserFeatures(_ track: Track) throws {
   }
 }
 
+/// Presses an email link in a window that a course opened.
+func emailLink(_ track: Track) throws {
+  let mail = { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.mail").first }
+  try check(mail() == nil, "the mail program is not open yet")
+  try track.click("mail")
+  let opened = try waitFor("an email link to open the mail program") { mail() }
+  print("ok: an email link in the course's own window opens the mail program")
+  opened.forceTerminate()
+}
+
+/// A lesson on another website, in the course's frame or in a window that it opens.
+func onWebsite(_ track: Track) throws {
+  try track.playByKeyboard()
+  _ = try waitFor("the lesson to report from its website") { track.data().contains("cmi5.course.satisfied") ? true : nil }
+  print("ok: a lesson on an https website reports to Track")
+  let other = try waitFor("an answer from another server") { track.says("other").contains("other server") ? track.says("other") : nil }
+  try check(other.contains("refused") && !other.contains("reached"), "a server at Track's address with another certificate is refused")
+  if track.find("mail") != nil { try emailLink(track) }
+  try track.click("close-course")
+  // Not "log", because the lesson in its own window has an element of that name too.
+  _ = try waitFor("the course to close") { track.says("pane-log").contains("Course closed") ? true : nil }
+}
+
 guard AXIsProcessTrusted() else {
   print("This needs the Accessibility permission.")
   exit(1)
 }
 var failed = false
-for (name, course, checks) in [("simple", simpleCourse, simple), ("browser-features", browserCourse, browserFeatures)] {
+let websites = arguments.dropFirst(5).map { (URL(fileURLWithPath: $0).lastPathComponent, $0, onWebsite) }
+for (name, course, checks) in [("simple", simpleCourse, simple), ("browser-features", browserCourse, browserFeatures)] + websites {
   var track: Track?
   do {
     track = try Track(course)

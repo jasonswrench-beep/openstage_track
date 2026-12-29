@@ -85,9 +85,17 @@ impl Bench {
     fn with(kind: Kind, settings: Settings) -> Self {
         let files = tempfile::tempdir().unwrap();
         std::fs::write(files.path().join("index.html"), "<p>course</p>").unwrap();
+        let server = TrackServer::start(files.path(), settings).unwrap();
         let config = ureq::Agent::config_builder().http_status_as_error(false);
+        #[cfg(feature = "https")]
+        let config = {
+            use ureq::tls::{Certificate, RootCerts, TlsConfig};
+            let own = Certificate::from_der(track_server::own_certificate().unwrap());
+            let roots = RootCerts::from(vec![own]);
+            config.tls_config(TlsConfig::builder().root_certs(roots).build())
+        };
         Self {
-            server: TrackServer::start(files.path(), settings).unwrap(),
+            server,
             course: Arc::new(course(kind)),
             agent: config.build().into(),
             _files: files,
@@ -766,6 +774,17 @@ fn a_lesson_on_another_website_reaches_only_what_it_needs() {
     assert!(play.url.ends_with("#top"));
     assert_ne!(secret(&play), secret(&inside));
     let store = format!("{}statements", play.parameters["endpoint"]);
+    if cfg!(feature = "https") {
+        // A door of its own, and none beside Track's own pages.
+        assert!(store.starts_with("https://127.0.0.1:"), "{store}");
+        assert!(inside.parameters["endpoint"].starts_with("http://127.0.0.1:"));
+        let port = |url: &str| url.split('/').nth(2).unwrap().to_string();
+        let beside = store
+            .replace("https:", "http:")
+            .replace(&port(&store), &port(&page));
+        assert_eq!(preflight(&bench, &beside, SITE).status, 403);
+        assert_eq!(bench.send("GET", &beside, &[], "").status, 404);
+    }
     let asked = preflight(&bench, &store, SITE);
     assert_eq!(asked.status, 204);
     assert_eq!(asked.headers["access-control-allow-origin"], SITE);

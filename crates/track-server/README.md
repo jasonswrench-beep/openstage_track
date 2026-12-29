@@ -85,6 +85,10 @@ A cmi5 or xAPI lesson on another website has to connect from there. `src/outside
   secret keeps it, and all others are refused from then on. It isn't tied to the address in the course structure,
   because a website can send the browser on to another one.
 - Only `http` and `https` addresses open.
+- On a Mac, WebKit lets no `https` page reach `http://127.0.0.1`. So there, with the feature `https`, such lessons get a
+  port of their own that speaks https, and the plain one no longer answers them. The rules above stay the same. The
+  certificate is made each time Track starts, its key never leaves memory, and only Track's own web view accepts it,
+  only from 127.0.0.1 (`src-tauri/src/mac_guard.rs`). Nothing is added to the Mac's trusted certificates.
 - Chromium can ask the person before a website reaches a program on the same computer. WebView2 left that off by default
   as of November 2026. If it comes on, the window needs an answer from the person, and the command-line runner, where nobody can
   answer, has to handle WebView2's `PermissionRequested` for the lesson's website.

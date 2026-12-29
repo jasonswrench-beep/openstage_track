@@ -14,6 +14,8 @@
 //! ```
 
 mod http;
+#[cfg(feature = "https")]
+mod https;
 mod log;
 mod lrs;
 mod outside;
@@ -33,6 +35,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 
+#[cfg(feature = "https")]
+pub use https::own_certificate;
 pub use log::{CallRecord, LogEntry, Record, Warning};
 use lrs::Lrs;
 pub use lrs::{Activity, Block, Course, Kind, MoveOn, Source, StatementEntry};
@@ -132,19 +136,25 @@ impl TrackServer {
         let address = listener.local_addr()?;
         let token = random_token()?;
         let outside_token = random_token()?;
+        #[cfg(feature = "https")]
+        let (secure, outside_address, outside_origin) = {
+            let secure = https::Door::open()?;
+            let address = secure.address()?;
+            (secure, address, format!("https://{address}"))
+        };
+        #[cfg(not(feature = "https"))]
+        let (outside_address, outside_origin) = (address, format!("http://{address}"));
         let lrs = Arc::new(Lrs::new(
             settings.clone(),
-            &address.to_string(),
-            &token,
-            &outside_token,
+            (&format!("http://{address}"), &token),
+            (&outside_origin, &outside_token),
         ));
         let session = Arc::new(Session::new(settings));
         let stage = Arc::new(Stage::default());
-        let app = http::router(
+        let (app, for_outside) = http::routers(
             root,
-            address,
-            &token,
-            &outside_token,
+            (address, &token),
+            (outside_address, &outside_token),
             Arc::clone(&session),
             Arc::clone(&stage),
             Arc::clone(&lrs),
@@ -159,6 +169,10 @@ impl TrackServer {
             let _guard = runtime.enter();
             tokio::net::TcpListener::from_std(listener)?
         };
+        #[cfg(feature = "https")]
+        runtime.spawn(secure.serve(for_outside));
+        #[cfg(not(feature = "https"))]
+        let app = app.merge(for_outside);
         runtime.spawn(async move { axum::serve(listener, app).await });
 
         Ok(Self {

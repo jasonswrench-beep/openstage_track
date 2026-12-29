@@ -261,8 +261,10 @@ struct Selection {
 
 struct State {
     settings: Settings,
-    /// Such as `127.0.0.1:50123`.
-    address: String,
+    /// Such as `http://127.0.0.1:50123`.
+    origin: String,
+    /// The same for lessons on other websites.
+    outside_origin: String,
     /// The secret part of the server's addresses.
     token: String,
     /// Another one, for lessons on other websites. It leads only to what they
@@ -281,11 +283,16 @@ pub struct Lrs {
 }
 
 impl Lrs {
-    pub fn new(settings: Settings, address: &str, token: &str, outside_token: &str) -> Self {
+    pub fn new(
+        settings: Settings,
+        (origin, token): (&str, &str),
+        (outside_origin, outside_token): (&str, &str),
+    ) -> Self {
         Self {
             state: Mutex::new(State {
                 settings,
-                address: address.into(),
+                origin: origin.into(),
+                outside_origin: outside_origin.into(),
                 token: token.into(),
                 outside_token: outside_token.into(),
                 selection: None,
@@ -491,11 +498,12 @@ impl State {
     }
 
     fn base_url(&self, at: usize) -> String {
-        format!(
-            "http://{}{}",
-            self.address,
-            self.path_for(&self.launches[at])
-        )
+        let launch = &self.launches[at];
+        let origin = match launch.site {
+            Some(_) => &self.outside_origin,
+            None => &self.origin,
+        };
+        format!("{origin}{}", self.path_for(launch))
     }
 
     /// Path to the record store for the latest launch, the only one that can
