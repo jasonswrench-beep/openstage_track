@@ -567,6 +567,50 @@ fn a_course_that_only_closes_is_abandoned() {
 }
 
 #[test]
+fn results_of_an_earlier_visit_are_marked_until_the_lesson_reports_again() {
+    let bench = Bench::new(Kind::Cmi5);
+    let marked = || bench.server.data().from_earlier_visit;
+    let heard = |play: &Play| {
+        let page = play.parameters["endpoint"].replace("xapi/", "activity/");
+        let answer = bench.send(
+            "GET",
+            &format!("{page}launches/{}/heard", play.launch),
+            &[],
+            "",
+        );
+        (answer.status == 200).then(|| answer.json() == json!(true))
+    };
+    let silent = bench.launch(0, false);
+    assert!(!marked());
+    assert_eq!(heard(&silent), Some(false));
+    silent.close();
+    assert_eq!(heard(&silent), None);
+
+    let first = bench.open(0, false);
+    assert_eq!(heard(&first), Some(true));
+    for verb in ["initialized", "completed", "terminated"] {
+        first.say(verb);
+    }
+    first.close();
+    assert!(!marked());
+
+    // The website can't be reached this time. The LMS still holds the result.
+    let failed = bench.launch(0, false);
+    assert!(marked());
+    failed.close();
+    assert!(marked());
+    assert_eq!(bench.value("cmi5.completed"), "true");
+
+    // Neither another lesson nor a new attempt has anything from earlier.
+    bench.launch(1, false).close();
+    assert!(!marked());
+    bench.open(0, false).close();
+    assert!(!marked());
+    bench.launch(0, true);
+    assert!(!marked());
+}
+
+#[test]
 fn a_batch_is_kept_whole_or_not_at_all() {
     let bench = Bench::new(Kind::Cmi5);
     let play = bench.open(0, false);

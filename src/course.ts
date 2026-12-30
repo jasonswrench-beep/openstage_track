@@ -166,7 +166,7 @@ export function setUpCourse(byId: (id: string) => HTMLElement, onKey: (press: Ke
             if (found.length > 0) say(`Problem found while playing: ${found.map(({ message }) => message).join(" ")}`);
           }
         }
-        if (Object.keys(data.values).length > 0) showData(byId("data"), data.values);
+        if (Object.keys(data.values).length > 0) showData(byId("data"), data.values, data.fromEarlierVisit);
         await statements.update();
       }
     } catch (error) {

@@ -25,7 +25,9 @@ invented scenarios and play. Without `--sample` it has only the package checks.
 - **Outcome.** `fail` if the package has an error, can't be played, or fails a scenario. `warning` if there
   is anything to look at. Otherwise `pass`. A scenario that the author stopped counts for nothing.
 - **Package checks.** Every kind of check is listed, also those that found nothing. A check that Track could
-  not reach, because the package is too broken, says so and never counts as passed.
+  not reach, because the package is too broken, says so and never counts as passed. If a file or folder name keeps
+  Track from unpacking the package, the name is listed under "File names work on every system", and "The zip opens and
+  unpacks safely" fails too.
 - **Scenarios.** Each run's checks and warnings, and a table by LMS profile when there are several.
 - **Lessons played by hand.** The last status and score of each attempt, and each warning and failed call,
   once, with its first line in the call log and how often it happened.

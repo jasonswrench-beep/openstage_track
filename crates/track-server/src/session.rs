@@ -22,6 +22,9 @@ pub struct DataSnapshot {
     pub values: Values,
     /// Elements changed since the last commit. A crash would lose them.
     pub uncommitted: BTreeSet<String>,
+    /// cmi5 and xAPI: the lesson has sent nothing since it was opened, so its
+    /// results and saved documents in `values` are from an earlier visit.
+    pub from_earlier_visit: bool,
 }
 
 /// What the player page sends.
@@ -121,7 +124,7 @@ impl Launch {
             killed: false,
             data: DataSnapshot {
                 values,
-                uncommitted: BTreeSet::new(),
+                ..DataSnapshot::default()
             },
             unset: BTreeSet::new(),
             next_seq: 1,

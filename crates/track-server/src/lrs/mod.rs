@@ -223,6 +223,8 @@ struct Launch {
     started: i64,
     last_statement: Option<i64>,
     last_heard: Instant,
+    /// The lesson has sent at least one request, even a wrong one.
+    heard: bool,
     closing: bool,
     closed: bool,
     /// Ended as a crash would, so nothing more is heard from it.
@@ -353,8 +355,17 @@ impl Lrs {
         let state = self.lock();
         DataSnapshot {
             values: state.values(state.launches.len().checked_sub(1)),
+            from_earlier_visit: state.is_from_earlier_visit(),
             ..DataSnapshot::default()
         }
+    }
+
+    /// Whether the lesson of a launch has sent anything. `None` if there is no
+    /// such launch, or it has ended.
+    pub fn is_heard(&self, number: usize) -> Option<bool> {
+        let state = self.lock();
+        let launch = state.launches.get(number.checked_sub(1)?)?;
+        (!launch.closed).then_some(launch.heard)
     }
 
     pub fn is_open(&self) -> bool {
@@ -565,6 +576,7 @@ impl State {
             started: now_millis(),
             last_statement: None,
             last_heard: Instant::now(),
+            heard: false,
             closing: false,
             closed: false,
             killed: false,
@@ -950,6 +962,7 @@ impl State {
             return error("1", "The session of this token has ended.");
         }
         launch.last_heard = Instant::now();
+        launch.heard = true;
         let mut warnings = Vec::new();
         let response = if method != "POST" {
             let message = "The fetch address must be called with POST.";
@@ -1033,6 +1046,7 @@ impl State {
             return finish(answer.unwrap_or_else(|refusal| refused(&refusal)));
         };
         self.launches[at].last_heard = Instant::now();
+        self.launches[at].heard = true;
         let changes = self
             .values(Some(at))
             .into_iter()
@@ -1204,6 +1218,17 @@ impl State {
     }
 
     /// What the learner data pane shows for a launch.
+    /// Whether the lesson has been silent in the latest launch, but not in an
+    /// earlier one that belongs to the same attempt.
+    fn is_from_earlier_visit(&self) -> bool {
+        let Some((latest, earlier)) = self.launches.split_last() else {
+            return false;
+        };
+        let place = |launch: &Launch| (launch.registration, launch.activity);
+        !latest.heard
+            && (earlier.iter()).any(|launch| launch.heard && place(launch) == place(latest))
+    }
+
     fn values(&self, at: Option<usize>) -> BTreeMap<String, String> {
         let mut values = BTreeMap::new();
         let Some(launch) = at.and_then(|at| self.launches.get(at)) else {
