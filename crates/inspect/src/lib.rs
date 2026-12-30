@@ -98,6 +98,28 @@ pub struct Finding {
     pub subject: Option<String>,
 }
 
+impl Finding {
+    /// Whether [`extract_file`] refuses the package because of this.
+    pub fn stops_unpacking(&self) -> bool {
+        match self.code {
+            Code::ZipInvalid
+            | Code::ZipUnsafePath
+            | Code::ZipLimitExceeded
+            | Code::PathCaseCollision => true,
+            // Backslashes are turned into folders, so they are harmless here. Other
+            // illegal names are not: on Windows "a:b" writes to a hidden stream. With
+            // a line, it is about an address in the manifest and not a name in the zip.
+            Code::PathIllegalCharacter => {
+                self.line.is_none()
+                    && (self.subject.as_ref()).is_some_and(|path| {
+                        paths::illegal_reason(&path.replace('\\', "/")).is_some()
+                    })
+            }
+            _ => false,
+        }
+    }
+}
+
 /// The standard a package follows. The serialized names are stable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[non_exhaustive]

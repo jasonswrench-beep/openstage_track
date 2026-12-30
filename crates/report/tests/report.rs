@@ -1,4 +1,5 @@
 use jiff::Zoned;
+use openstage_inspect::{Code, Finding, Severity};
 use openstage_report::{Format, Outcome, Report, Results};
 
 mod sample;
@@ -73,6 +74,43 @@ fn checks_that_were_not_reached_do_not_pass() {
     }
     let no_launch = checks_only("broken/launch-no-item.zip");
     assert!(!outcomes(&no_launch).contains(&NotRun));
+}
+
+#[test]
+fn a_package_that_is_not_unpacked_does_not_pass_as_one_that_unpacks() {
+    use Outcome::{Fail, Pass};
+    const REASON: &str = "Track refuses to unpack it, because of a name in the next check.";
+    let named = |name: &str, line| {
+        let mut inspection = inspect("good/single-sco.zip");
+        inspection.findings.push(Finding {
+            code: Code::PathIllegalCharacter,
+            severity: Severity::Error,
+            message: "A name is wrong.".into(),
+            file: Some(name.into()),
+            line,
+            subject: Some(name.into()),
+        });
+        Report::new(&Results {
+            package: "course.zip",
+            inspection: &inspection,
+            cannot_play: None,
+            log: &[],
+            scenarios: &[],
+            created: &created(),
+            track_version: "1.0",
+        })
+    };
+    let refused = named("notes?", None);
+    assert_eq!(outcomes(&refused)[..3], [Fail, Fail, Pass]);
+    assert!(refused.to_html().contains(REASON));
+    assert!(refused.to_html().contains("Track found 1 error."));
+
+    // Track unpacks these.
+    for (name, line) in [("notes\\a.html", None), ("notes\\a.html?b=c", Some(3))] {
+        let report = named(name, line);
+        assert_eq!(outcomes(&report)[..3], [Pass, Fail, Pass], "{name}");
+        assert!(!report.to_html().contains(REASON));
+    }
 }
 
 #[test]

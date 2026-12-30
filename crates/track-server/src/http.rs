@@ -82,6 +82,10 @@ pub fn routers(
             &format!("/{token}/activity/launches/{{launch}}/closing"),
             post(close_activity),
         )
+        .route(
+            &format!("/{token}/activity/launches/{{launch}}/heard"),
+            get(activity_heard),
+        )
         .merge(for_course(token))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(middleware::from_fn_with_state(host, guard))
@@ -205,6 +209,17 @@ async fn close_activity(
         tokio::spawn(async move { app.lrs.settle(launch).await });
     }
     StatusCode::NO_CONTENT
+}
+
+/// Tells the page around a lesson whether the lesson has sent anything.
+async fn activity_heard(
+    State(app): State<App>,
+    UrlPath(launch): UrlPath<usize>,
+) -> Result<Json<bool>, StatusCode> {
+    app.lrs
+        .is_heard(launch)
+        .map(Json)
+        .ok_or(StatusCode::NOT_FOUND)
 }
 
 async fn fetch_token(

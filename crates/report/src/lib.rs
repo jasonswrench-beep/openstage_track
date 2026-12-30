@@ -99,7 +99,9 @@ impl From<RunOutcome> for Outcome {
 pub struct Check {
     pub id: String,
     pub title: String,
-    /// `NotRun` when an earlier problem kept Track from getting this far.
+    /// `NotRun` when an earlier problem kept Track from getting this far. The
+    /// `zip` check can fail without findings of its own, when a name listed under
+    /// `paths` keeps the package from being unpacked.
     pub outcome: Outcome,
     pub findings: Vec<Finding>,
 }
@@ -293,6 +295,7 @@ fn checks(inspection: &openstage_inspect::Report) -> Vec<Check> {
     let found = |at: usize| !groups[at].is_empty();
     let read_manifest = !inspection.items.is_empty() || (3..CHECKS.len()).any(found);
     let read_names = read_manifest || inspection.manifest.is_some() || !found(0);
+    let refused = (inspection.findings.iter()).any(Finding::stops_unpacking);
     let sequenced = inspection.standard.is_some_and(|standard| {
         !matches!(
             standard,
@@ -313,6 +316,8 @@ fn checks(inspection: &openstage_inspect::Report) -> Vec<Check> {
         };
         let outcome = if findings.is_empty() && !made {
             Outcome::NotRun
+        } else if id == "zip" && refused {
+            Outcome::Fail
         } else {
             outcome_of(&findings)
         };

@@ -93,7 +93,8 @@ export interface CourseUpdate {
   /** The lesson that a SCORM 2004 course opened last in `log`, which can be another than the one asked for. */
   item: number | null;
   log: LogEntry[];
-  data: { values: Record<string, string> };
+  /** `fromEarlierVisit`: the lesson has sent nothing since it was opened, so its results are from before. */
+  data: { values: Record<string, string>; fromEarlierVisit: boolean };
 }
 
 export interface Library {

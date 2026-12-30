@@ -18,6 +18,39 @@ interface Launch {
 /** A browser doesn't say when another window closes, so it has to be asked. */
 const WINDOW_CHECK = 500;
 
+/** How long a lesson on another website may be silent before the page says so. */
+const SILENCE = 4000;
+
+/**
+ * Shows a note while a lesson on another website has sent nothing. If its site can't be reached, the frame stays empty, and
+ * a browser tells neither this page nor the person why.
+ */
+function watchForSilence(launch: Launch, note: HTMLElement): void {
+  const site = new URL(launch.courseUrl).host;
+  const check = async (): Promise<void> => {
+    let heard = false;
+    try {
+      const response = await fetch(`activity/launches/${launch.launch}/heard`);
+      // The launch has ended.
+      if (!response.ok) return;
+      heard = (await response.json()) as boolean;
+    } catch {
+      // Track may be busy. Ask again.
+    }
+    if (heard) {
+      note.textContent = "";
+      return;
+    }
+    if (!note.textContent) {
+      note.textContent =
+        `This lesson has not sent anything to Track yet. If its page does not appear below, ${site} can't be reached, or it does ` +
+        "not let its page open here. Check your connection and the lesson's address, then play the lesson again.";
+    }
+    setTimeout(() => void check(), WINDOW_CHECK);
+  };
+  setTimeout(() => void check(), SILENCE);
+}
+
 function post(url: string, keepalive: boolean): Promise<Response> {
   return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", keepalive });
 }
@@ -31,7 +64,7 @@ function inScenario(): boolean {
   }
 }
 
-async function start(frame: HTMLIFrameElement, opener: HTMLElement): Promise<void> {
+async function start(frame: HTMLIFrameElement, opener: HTMLElement, note: HTMLElement): Promise<void> {
   const response = await post("activity/start", false);
   if (!response.ok) throw new Error(`The server answered ${response.status}`);
   const launch = (await response.json()) as Launch;
@@ -55,6 +88,7 @@ async function start(frame: HTMLIFrameElement, opener: HTMLElement): Promise<voi
       // The stage can't look into the page to see whether it has loaded.
       frame.dataset.loading = "";
       frame.addEventListener("load", () => delete frame.dataset.loading, { once: true });
+      watchForSilence(launch, note);
     }
     frame.src = launch.courseUrl;
     return;
@@ -86,9 +120,10 @@ if (window.parent !== window) forwardShortcuts(window);
 
 const frame = document.querySelector("iframe");
 const opener = document.querySelector<HTMLElement>("#own-window");
+const note = document.querySelector<HTMLElement>("[role=status]");
 const problem = document.querySelector<HTMLElement>("[role=alert]");
-if (frame && opener && problem) {
-  start(frame, opener).catch((error: unknown) => {
+if (frame && opener && note && problem) {
+  start(frame, opener, note).catch((error: unknown) => {
     frame.hidden = true;
     problem.hidden = false;
     problem.textContent = `The course could not be started. ${String(error)}`;

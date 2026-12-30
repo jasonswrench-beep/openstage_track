@@ -40,6 +40,28 @@
 
   // src/activity.ts
   var WINDOW_CHECK = 500;
+  var SILENCE = 4e3;
+  function watchForSilence(launch, note2) {
+    const site = new URL(launch.courseUrl).host;
+    const check = async () => {
+      let heard = false;
+      try {
+        const response = await fetch(`activity/launches/${launch.launch}/heard`);
+        if (!response.ok) return;
+        heard = await response.json();
+      } catch {
+      }
+      if (heard) {
+        note2.textContent = "";
+        return;
+      }
+      if (!note2.textContent) {
+        note2.textContent = `This lesson has not sent anything to Track yet. If its page does not appear below, ${site} can't be reached, or it does not let its page open here. Check your connection and the lesson's address, then play the lesson again.`;
+      }
+      setTimeout(() => void check(), WINDOW_CHECK);
+    };
+    setTimeout(() => void check(), SILENCE);
+  }
   function post(url, keepalive) {
     return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", keepalive });
   }
@@ -50,7 +72,7 @@
       return false;
     }
   }
-  async function start(frame2, opener2) {
+  async function start(frame2, opener2, note2) {
     const response = await post("activity/start", false);
     if (!response.ok) throw new Error(`The server answered ${response.status}`);
     const launch = await response.json();
@@ -69,6 +91,7 @@
         frame2.allow += "; loopback-network";
         frame2.dataset.loading = "";
         frame2.addEventListener("load", () => delete frame2.dataset.loading, { once: true });
+        watchForSilence(launch, note2);
       }
       frame2.src = launch.courseUrl;
       return;
@@ -98,9 +121,10 @@
   if (window.parent !== window) forwardShortcuts(window);
   var frame = document.querySelector("iframe");
   var opener = document.querySelector("#own-window");
+  var note = document.querySelector("[role=status]");
   var problem = document.querySelector("[role=alert]");
-  if (frame && opener && problem) {
-    start(frame, opener).catch((error) => {
+  if (frame && opener && note && problem) {
+    start(frame, opener, note).catch((error) => {
       frame.hidden = true;
       problem.hidden = false;
       problem.textContent = `The course could not be started. ${String(error)}`;

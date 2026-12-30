@@ -75,6 +75,39 @@ test("a page that never reports gets a hint that fits another website", async ({
   await expect(page.locator("#log .warning")).toContainText(`The lesson is on ${site.origin}, so first check that its page opened`);
 });
 
+test("a website that can't be reached gets words, and earlier results are marked as such", async ({ page, site, open }) => {
+  const { host } = new URL(site.origin);
+  const note = page.frameLocator("#course iframe").getByRole("status");
+  const data = page.locator("#data");
+  await open(courseStructure(`${site.origin}/index.html`));
+  await lesson(page).click();
+  await expect(lines(page)).toHaveCount(8);
+  await page.getByRole("button", { name: "Close course" }).click();
+  await expect(lines(page).last()).toContainText("Course closed");
+  await expect(data).toContainText("cmi5.completed");
+  await expect(data).not.toContainText("Not from this visit");
+
+  site.stop();
+  await lesson(page).click();
+  await expect(data).toContainText("Not from this visit");
+  await expect(note).toContainText(`${host} can't be reached`, { timeout: 10_000 });
+  await page.screenshot({ path: "test-results/unreachable-website.png" });
+  await page.getByRole("button", { name: "Close course" }).click();
+  await expect(lines(page).last()).toContainText("Course closed");
+  await expect(data).toContainText("Not from this visit");
+});
+
+test("the note about a silent lesson goes away when the lesson reports", async ({ page, open }) => {
+  const late = `<h1>Late</h1><script>setTimeout(() => fetch(new URLSearchParams(location.search).get("fetch"), { method: "POST" }), 7000)</script>`;
+  const site = await startWebsite({ "late.html": late });
+  const note = page.frameLocator("#course iframe").getByRole("status");
+  await open(courseStructure(`${site.origin}/late.html`));
+  await lesson(page).click();
+  await expect(note).toContainText("has not sent anything", { timeout: 10_000 });
+  await expect(note).toHaveText("", { timeout: 10_000 });
+  site.stop();
+});
+
 test("a course structure without a zip can't use files, or addresses that are not web pages", async ({ page, open }) => {
   await open(courseStructure("index.html"));
   await expect(page.locator("#announce")).toHaveText(/can't be played/);

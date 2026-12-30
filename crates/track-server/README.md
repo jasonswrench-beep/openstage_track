@@ -68,6 +68,9 @@ the registration, results and saved documents.
   working when the launch ends.
 - **What the LMS does.** For cmi5, Track saves `LMS.LaunchData` and the learner's preferences, and
   writes `launched`, `abandoned` and `satisfied`. A launch without `terminated` is abandoned.
+- **A silent lesson.** If a lesson on another website has sent nothing after a few seconds, the page around it says so,
+  because a website that can't be reached leaves its place empty, without words. Browsers don't tell that page what went
+  wrong. `DataSnapshot::from_earlier_visit` says that the results are from before such a visit: the LMS keeps them.
 - **Starting over.** A registration covers the whole course, so a new one starts all of it over.
 
 ## Who can connect

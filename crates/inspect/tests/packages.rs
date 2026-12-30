@@ -446,6 +446,7 @@ fn empty_folders_with_unsafe_names_are_reported_and_never_unpacked() {
         let report = course.inspect();
         assert_eq!(codes(&report), [Code::PathIllegalCharacter], "{name}");
         assert_eq!(report.findings[0].severity, Severity::Error);
+        assert!(report.findings[0].stops_unpacking(), "{name}");
         assert!(
             matches!(course.extract(), Err(ExtractError::Refused(_))),
             "{name}"

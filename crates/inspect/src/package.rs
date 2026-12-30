@@ -408,17 +408,13 @@ pub fn extract_file(
     let mut report = Report::default();
     let opened = Package::open(file, limits, &mut report);
 
-    // Backslashes were already turned into folders, so they are harmless here.
-    // Other illegal names are not: on Windows "a:b" writes to a hidden stream.
+    // Anything not known to be harmless is a reason to refuse.
     let refused = report
         .findings
         .iter()
         .find(|finding| match finding.code {
             Code::PathTooLong => false,
-            Code::PathIllegalCharacter => finding
-                .subject
-                .as_ref()
-                .is_some_and(|path| paths::illegal_reason(&path.replace('\\', "/")).is_some()),
+            Code::PathIllegalCharacter => finding.stops_unpacking(),
             _ => true,
         })
         .map(|finding| finding.message.clone());

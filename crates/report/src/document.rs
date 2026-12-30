@@ -245,14 +245,19 @@ fn checks(report: &Report, blocks: &mut Vec<Block>) {
         let mut findings: Vec<_> = check.findings.iter().collect();
         findings.sort_by_key(|finding| finding.severity == Severity::Warning);
         let more = findings.len().saturating_sub(MOST_LISTED);
+        let detail = if more > 0 {
+            Some(format!(
+                "The first {MOST_LISTED} are listed. A JSON report also lists the other {more}."
+            ))
+        } else if check.outcome == Outcome::Fail && findings.is_empty() {
+            Some("Track refuses to unpack it, because of a name in the next check.".into())
+        } else {
+            None
+        };
         Item {
             mark: mark(check.outcome, "Not checked"),
             text: check.title.clone(),
-            detail: (more > 0).then(|| {
-                format!(
-                    "The first {MOST_LISTED} are listed. A JSON report also lists the other {more}."
-                )
-            }),
+            detail,
             items: findings
                 .into_iter()
                 .take(MOST_LISTED)
