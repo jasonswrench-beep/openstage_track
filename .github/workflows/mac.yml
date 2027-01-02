@@ -1,10 +1,25 @@
+# Builds the Mac app for Apple silicon on a GitHub Mac.
+#
+#   - A change to the program, and everything that reaches main: a CHECK build, sealed without a certificate. It is opened
+#     and plays courses, and is kept for 90 days to look at.
+#   - Actions -> "Mac app" -> Run workflow, with the tag box left empty: a signed and notarized TEST build of the chosen
+#     branch, kept on the run's page. No release is made or changed.
+#   - The same with a release tag typed in, or pushing that tag: a signed and notarized build of exactly that tag, attached
+#     to the tag's DRAFT release (made if there is none). Nothing here publishes a release or changes a published one.
+#
+# The release job runs none of the project's code, so that code never runs with write access.
+#
+# Repository secrets, used only by a signed build and the same in every OpenStage app:
+#   APPLE_CERTIFICATE           the Developer ID Application certificate, .p12 in base64
+#   APPLE_CERTIFICATE_PASSWORD  the password chosen when exporting that .p12
+#   APPLE_ID                    the Apple account's email
+#   APPLE_PASSWORD              an app-specific password for that account
 name: Mac app
 
-# A Mac on GitHub costs ten times as much per minute as Linux. So this runs only for changes to the program itself, and
-# for everything that reaches main.
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     paths:
       - src-tauri/**
@@ -12,49 +27,83 @@ on:
       - tests/app/mac/**
       - .github/workflows/mac.yml
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and attach to its draft release, for example v1.0.0. Leave empty for a test build of the branch."
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
+# Only checks make way for a newer push. A signed build is always finished.
 concurrency:
-  group: mac-${{ github.ref }}
-  cancel-in-progress: true
+  group: mac-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name || '') }}
+  SIGN: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && 'yes' || 'no' }}
+  # OpenStage Hub installs only apps signed by this team.
+  MAC_TEAM: 5TXPT7BQN2
+  BUNDLE: src-tauri/target/aarch64-apple-darwin/release/bundle
+  APP: src-tauri/target/aarch64-apple-darwin/release/bundle/macos/OpenStage Track.app
 
 jobs:
   mac:
     runs-on: macos-latest
-    timeout-minutes: 30
-    env:
-      # A release is made as small as possible, which takes most of the build. The program works the same without that.
-      CARGO_PROFILE_RELEASE_LTO: "off"
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    timeout-minutes: 90
     steps:
+      - name: Check the tag
+        if: env.TAG != ''
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Not a release tag: $TAG (expected vX.Y.Z)"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.TAG != '' && format('refs/tags/{0}', env.TAG) || github.ref }}
+          persist-credentials: false
+      - name: Check the version matches the tag
+        if: env.TAG != ''
+        run: |
+          version="$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          [ "v$version" = "$TAG" ] || { echo "::error::The files say version $version, not ${TAG#v}."; exit 1; }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
       - run: npm ci
-      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      # Compiling what Track depends on takes most of the time, and changes only with the lock files.
+      - run: npm test
+      - run: rustup target add aarch64-apple-darwin
+      # A release is made as small as possible, which takes most of the build. The program works the same without that.
+      - name: Make a check build faster
+        if: env.SIGN != 'yes'
+        run: |
+          echo "CARGO_PROFILE_RELEASE_LTO=off" >> "$GITHUB_ENV"
+          echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16" >> "$GITHUB_ENV"
+      # Compiling what Track depends on takes most of the time, and changes only with the lock files. A signed build
+      # compiles everything itself.
       - name: Get what was compiled before
         id: compiled
+        if: env.SIGN != 'yes'
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             src-tauri/target
-          key: checked-program-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: checked-program-${{ runner.os }}-
-      # "-" seals the program without a certificate. Without a seal, a Mac calls a downloaded program damaged. A release
-      # is signed and notarized with OpenStage's own certificate instead.
-      - name: Build the program for Apple and Intel Macs
-        run: npm run tauri build -- --target universal-apple-darwin --bundles app -- --locked
+          key: checked-arm-program-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: checked-arm-program-${{ runner.os }}-
+      # "-" seals the program without a certificate. Without a seal, a Mac calls a downloaded program damaged.
+      - name: Build the program
+        if: env.SIGN != 'yes'
+        run: npm run tauri build -- --target aarch64-apple-darwin --bundles app -- --locked
         env:
           APPLE_SIGNING_IDENTITY: "-"
-      # Also when only packing failed: the joined program is there once both kinds have compiled.
+      # Also when only packing failed: the program is there once it has compiled.
       - name: Keep what was compiled
-        if: ${{ !cancelled() && steps.compiled.outputs.cache-hit != 'true' && hashFiles('src-tauri/target/universal-apple-darwin/release/openstage-track') != '' }}
+        if: ${{ !cancelled() && env.SIGN != 'yes' && steps.compiled.outputs.cache-hit != 'true' && hashFiles('src-tauri/target/aarch64-apple-darwin/release/openstage-track') != '' }}
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
@@ -62,15 +111,111 @@ jobs:
             ~/.cargo/registry/cache
             src-tauri/target
           key: ${{ steps.compiled.outputs.cache-primary-key }}
-      - name: Check the seal and pack the program
+
+      # The signing identity and the team are read from the certificate, which goes into a keychain of this run's own.
+      # OpenSSL 3 encrypts a .p12 in a way that a Mac's keychain can't read. Such a file is packed again for this run only.
+      - name: Put the certificate in a keychain for this run
+        if: env.SIGN == 'yes'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The $name secret is needed for a signed build (Settings -> Secrets and variables -> Actions)."
+              exit 1
+            fi
+          done
+          umask 077
+          p12="$RUNNER_TEMP/sign.p12"
+          pem="$RUNNER_TEMP/cert.pem"
+          kc="$RUNNER_TEMP/build.keychain-db"
+          kcpw="$(uuidgen)"
+          trap 'rm -f "$pem" "$p12"' EXIT
+          printf '%s' "$APPLE_CERTIFICATE" | tr -d ' \r\n' | base64 --decode > "$p12"
+          ossl=/opt/homebrew/opt/openssl@3/bin/openssl
+          [ -x "$ossl" ] || ossl="$(command -v openssl)"
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          if ! security import "$p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign >/dev/null; then
+            if ! "$ossl" pkcs12 -in "$p12" -passin env:APPLE_CERTIFICATE_PASSWORD -noout 2>/dev/null; then
+              echo "::error::Neither the Mac keychain nor OpenSSL can open the certificate with APPLE_CERTIFICATE_PASSWORD."
+              exit 1
+            fi
+            "$ossl" pkcs12 -in "$p12" -passin env:APPLE_CERTIFICATE_PASSWORD -nodes -out "$pem" 2>/dev/null
+            "$ossl" pkcs12 -export -legacy -in "$pem" -passout env:APPLE_CERTIFICATE_PASSWORD -out "$p12"
+            security import "$p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign >/dev/null
+          fi
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kcpw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$kc" | sed -n 's/.*"\(Developer ID Application: .*\)".*/\1/p' | head -1)"
+          if [ -z "$identity" ]; then
+            echo "::error::The certificate is not a Developer ID Application certificate with its private key."
+            exit 1
+          fi
+          team="$(printf '%s' "$identity" | sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p')"
+          [ "$team" = "$MAC_TEAM" ] || { echo "::error::The certificate's team is '$team', not $MAC_TEAM."; exit 1; }
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "APPLE_TEAM_ID=$team" >> "$GITHUB_ENV"
+      # Tauri signs the programs, has Apple notarize the app, and staples Apple's answer to it.
+      - name: Build, sign and notarize the program
+        if: env.SIGN == 'yes'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: |
+          npm run tauri build -- --ci --target aarch64-apple-darwin --bundles app,dmg -- --locked
+          git diff --exit-code
+      # Before the program is tried, so that nothing it runs can reach the certificate.
+      - name: Remove the keychain
+        if: ${{ always() && env.SIGN == 'yes' }}
+        run: |
+          security delete-keychain "$RUNNER_TEMP/build.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/sign.p12" "$RUNNER_TEMP/cert.pem"
+
+      - name: Check the seal and what is inside
         id: packed
         run: |
-          cd src-tauri/target/universal-apple-darwin/release/bundle/macos
-          codesign --verify --deep --strict "OpenStage Track.app"
-          for program in openstage-track openstage-track-cli; do
-            lipo "OpenStage Track.app/Contents/MacOS/$program" -verify_arch arm64 x86_64
+          codesign --verify --deep --strict "$APP"
+          plist="$APP/Contents/Info.plist"
+          is() { [ "$(/usr/libexec/PlistBuddy -c "Print :$1" "$plist")" = "$2" ] || { echo "::error::$1 is not $2"; exit 1; }; }
+          is CFBundleIdentifier "$(node -p 'require("./src-tauri/tauri.conf.json").identifier')"
+          is CFBundleShortVersionString "$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          is LSMinimumSystemVersion 13.0
+          for f in LICENSE.txt NOTICE.txt NotoSans-LICENSE.txt; do
+            test -s "$APP/Contents/Resources/$f" || { echo "::error::$f is not inside the app."; exit 1; }
           done
-          ditto -c -k --keepParent "OpenStage Track.app" "$GITHUB_WORKSPACE/OpenStage-Track-mac-test.zip"
+          for program in openstage-track openstage-track-cli; do
+            file="$APP/Contents/MacOS/$program"
+            [ "$(lipo -archs "$file")" = arm64 ] || { echo "::error::$program is not for Apple silicon alone."; exit 1; }
+            # Without these, a signed program can't let a course use the microphone or the camera.
+            codesign -d --entitlements - --xml "$file" 2>/dev/null > "$RUNNER_TEMP/entitlements.xml"
+            for right in audio-input camera; do
+              grep -q "com.apple.security.device.$right" "$RUNNER_TEMP/entitlements.xml" || { echo "::error::$program lacks the right $right."; exit 1; }
+            done
+          done
+          ditto -c -k --keepParent "$APP" OpenStage-Track-mac-test.zip
+      - name: Check the signature and Apple's answer
+        if: env.SIGN == 'yes'
+        run: |
+          # What OpenStage Hub asks of every app, here of the one inside the disk image.
+          id="$(node -p 'require("./src-tauri/tauri.conf.json").identifier')"
+          req="anchor apple generic and identifier \"$id\" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$MAC_TEAM\""
+          mnt="$(mktemp -d)"
+          yes | hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mnt" "$BUNDLE"/dmg/*.dmg >/dev/null
+          trap 'hdiutil detach "$mnt" >/dev/null' EXIT
+          inner="$mnt/OpenStage Track.app"
+          codesign --verify --deep --strict -R "=$req" "$inner"
+          xcrun stapler validate "$inner"
+          spctl --assess --type execute --verbose=2 "$inner"
+          for program in openstage-track openstage-track-cli; do
+            codesign -dv "$inner/Contents/MacOS/$program" > "$RUNNER_TEMP/signature.txt" 2>&1
+            grep -q 'flags=.*runtime' "$RUNNER_TEMP/signature.txt" || { echo "::error::$program lacks the hardened runtime."; exit 1; }
+            grep -q "TeamIdentifier=$MAC_TEAM" "$RUNNER_TEMP/signature.txt" || { echo "::error::$program is not signed by $MAC_TEAM."; exit 1; }
+          done
       - name: Make certificates for two test websites, and trust one
         run: |
           mkdir "$RUNNER_TEMP/website" && cd "$RUNNER_TEMP/website"
@@ -85,18 +230,18 @@ jobs:
         timeout-minutes: 8
         env:
           WEBSITE: ${{ runner.temp }}/website
-        run: tests/app/mac/check.sh "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app"
+        run: tests/app/mac/check.sh "$APP"
       - name: Test a package with the command-line runner
         timeout-minutes: 6
         if: ${{ !cancelled() && steps.packed.outcome == 'success' }}
-        run: npm run test:app:runner -- "src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenStage Track.app/Contents/MacOS/openstage-track-cli"
+        run: npm run test:app:runner -- "$APP/Contents/MacOS/openstage-track-cli"
       - name: Show why the command-line runner crashed, if it did
         if: failure()
         run: |
           sleep 5
           find ~/Library/Logs/DiagnosticReports -name 'openstage-track-cli*.ips' -exec head -c 9000 {} \;
       - name: Keep the program
-        if: always()
+        if: ${{ always() && env.SIGN != 'yes' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: openstage-track-mac
@@ -107,3 +252,48 @@ jobs:
         with:
           name: openstage-track-mac-pictures
           path: test-results/mac/
+      # OpenStage Hub looks for the release's name. It never takes a test build.
+      - name: Name the disk image
+        if: env.SIGN == 'yes'
+        run: |
+          if [ -n "$TAG" ]; then label="${TAG#v}"; else label="test-$(git rev-parse --short HEAD)"; fi
+          name="OpenStage-Track-$label-mac-apple-silicon.dmg"
+          mkdir out
+          cp "$BUNDLE"/dmg/*.dmg "out/$name"
+          (cd out && shasum -a 256 "$name" > "$name.sha256")
+          echo "SHA-256: \`$(cut -d' ' -f1 "out/$name.sha256")\`  $name" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the disk image
+        if: env.SIGN == 'yes'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: openstage-track-mac-signed
+          path: out/
+          if-no-files-found: error
+
+  release:
+    needs: mac
+    if: (github.event_name == 'workflow_dispatch' && inputs.tag != '') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # to attach the image to the draft release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: openstage-track-mac-signed
+          path: out
+      - name: Attach to the draft release
+        run: |
+          dmg="$(cd out && ls *.dmg)"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --verify-tag --title "OpenStage Track ${TAG#v}" \
+              --notes "Draft made by the Mac build. Add the notes and the Windows files, then publish."
+          fi
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]; then
+            echo "::error::The $TAG release is already published, so its files stay as they are. The image is on this run's page."
+            exit 1
+          fi
+          gh release upload "$TAG" "out/$dmg" "out/$dmg.sha256" --clobber

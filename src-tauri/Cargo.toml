@@ -1,6 +1,6 @@
 [package]
 name = "openstage-track"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "Runs a course package the way a learning management system would and shows what it reports"

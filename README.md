@@ -76,11 +76,11 @@ To see the panes filled with invented content, run `npm run dev` and open <http:
 
 ## The Mac test build
 
-GitHub builds one app for Apple and Intel Macs and keeps it with each run of the **Mac app** workflow, as
-`openstage-track-mac`. It is not signed by Apple yet. The first time, macOS refuses to open it: choose **Done**, then
-**Open Anyway** under System Settings > Privacy & Security.
+GitHub builds the app for Macs with Apple silicon and keeps it with each run of the **Mac app** workflow, as
+`openstage-track-mac`. That build is for checking and is not signed by Apple. The first time, macOS refuses to open it:
+choose **Done**, then **Open Anyway** under System Settings > Privacy & Security.
 
-[Making a release](docs/releasing.md) says how the signed Windows installer is made.
+[Making a release](docs/releasing.md) says how the signed downloads for Windows and Mac are made.
 
 ## How it fits together
 
